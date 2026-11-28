@@ -143,21 +143,28 @@ function renderFormattedMessage(text: string, isUser = false) {
 
 /**
  * Clean text for natural speech synthesis.
- * Strips emojis, markdown, and transforms bullets into natural pauses.
+ * Strips emojis, markdown, and transforms text into warm, natural spoken sentences.
  */
 function cleanTextForSpeech(text: string): string {
   if (!text) return ''
   return text
-    // Replace bullet points with pause periods
+    // Replace bullet points with a conversational period pause
     .replace(/[•\-\*]\s+/g, '. ')
-    // Replace parentheses with commas for natural cadence
-    .replace(/\(([^)]+)\)/g, ', $1')
-    // Remove emojis completely
-    .replace(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1F1E6}-\u{1F1FF}]/gu, '')
-    // Remove markdown symbols
+    // Expand common farm dates & abbreviations for fluent speech
+    .replace(/\bapprox\b/gi, 'approximately')
+    .replace(/\bvs\b/gi, 'versus')
+    .replace(/\b(\d+)\s*nov\b/gi, '$1 November')
+    .replace(/\b(\d+)\s*dec\b/gi, '$1 December')
+    // Remove markdown symbols completely
     .replace(/[*_#`~]/g, '')
-    // Clean up double punctuation / extra spaces
+    // Remove all emojis
+    .replace(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1F1E6}-\u{1F1FF}]/gu, '')
+    // Convert parentheticals to natural conversational pauses
+    .replace(/\(([^)]+)\)/g, ', $1,')
+    // Clean up multiple spaces and double punctuations
     .replace(/\s+/g, ' ')
+    .replace(/,\s*,/g, ',')
+    .replace(/\.\s*\./g, '.')
     .replace(/\s*([.,?!])\s*/g, '$1 ')
     .trim()
 }
@@ -170,7 +177,7 @@ export default function EggAIChatPage() {
       id: uid(),
       role: 'assistant',
       text:
-        '👋 Hello! I am your KR Poultry Farm & Evidence AI Assistant.\n\nFeel free to ask me anything about our live farm data, counts, and reports:\n• "What is today\'s egg and tray count?"\n• "What is today\'s total hen count?"\n• "Who uploaded suspicious evidence?"\n• "Show me the 27 Nov egg and tray report"\n• "Give me the complete farm summary report"\n\nYou can also upload or capture egg tray or hen photos, and I will detect and count them live for you! 🥚🐔📊',
+        "👋 Hello there! I am your friendly KR Poultry Farm AI partner, here to assist you with all our farm intelligence.\n\nFeel free to ask me anything in plain English:\n• \"What is today's verified egg and tray count?\"\n• \"How many hens are tracked today?\"\n• \"Were any suspicious evidence files uploaded?\"\n• \"Show me yesterday's egg inventory report\"\n\nYou can also upload or capture egg tray photos anytime, and I will count them live for you! How can I help you today? 🥚📦📊",
     },
   ])
 
@@ -194,6 +201,29 @@ export default function EggAIChatPage() {
     return saved !== null ? saved === 'true' : true // Enabled by default
   })
   const [speakingId, setSpeakingId] = useState<string | null>(null)
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([])
+
+  // Load and cache high-quality browser voices dynamically
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.speechSynthesis) return
+
+    const populateVoices = () => {
+      const v = window.speechSynthesis.getVoices()
+      if (v && v.length > 0) {
+        setAvailableVoices(v)
+      }
+    }
+
+    populateVoices()
+    window.speechSynthesis.onvoiceschanged = populateVoices
+
+    return () => {
+      if (typeof window !== 'undefined' && window.speechSynthesis) {
+        window.speechSynthesis.onvoiceschanged = null
+        window.speechSynthesis.cancel()
+      }
+    }
+  }, [])
 
   const stopSpeaking = () => {
     if (typeof window !== 'undefined' && window.speechSynthesis) {
@@ -217,18 +247,27 @@ export default function EggAIChatPage() {
 
     const utterance = new SpeechSynthesisUtterance(clean)
     utterance.lang = 'en-US'
-    utterance.pitch = 1.0
-    utterance.rate = 0.95 // Natural, friendly, clear conversational pace
+    // Pitch 1.08 gives a warm, enthusiastic, friendly, and cheerful conversational tone
+    utterance.pitch = 1.08
+    // Rate 1.0 gives a natural, friendly conversational talking speed
+    utterance.rate = 1.0
 
-    // Choose natural, high-clarity voice
-    const voices = window.speechSynthesis.getVoices()
-    const preferredVoice =
-      voices.find((v) => v.lang.startsWith('en') && (v.name.includes('Natural') || v.name.includes('Google') || v.name.includes('Online') || v.name.includes('Samantha') || v.name.includes('Jenny') || v.name.includes('Zira'))) ||
-      voices.find((v) => v.lang.startsWith('en-US') || v.lang.startsWith('en-IN') || v.lang.startsWith('en-GB') || v.lang.startsWith('en')) ||
-      voices[0]
+    // Priority for warm, friendly conversational neural voices:
+    const voicePool = availableVoices.length > 0 ? availableVoices : window.speechSynthesis.getVoices()
+    const englishVoices = voicePool.filter((v) => v.lang.startsWith('en'))
 
-    if (preferredVoice) {
-      utterance.voice = preferredVoice
+    const friendlyVoice =
+      englishVoices.find((v) => /Jenny|Aria/i.test(v.name)) ||
+      englishVoices.find((v) => /Google (US|UK) English/i.test(v.name)) ||
+      englishVoices.find((v) => /Natural|Neural/i.test(v.name)) ||
+      englishVoices.find((v) => /Samantha|Zira/i.test(v.name)) ||
+      englishVoices.find((v) => /female/i.test(v.name)) ||
+      englishVoices.find((v) => !/David|Desktop/i.test(v.name)) ||
+      englishVoices[0] ||
+      voicePool[0]
+
+    if (friendlyVoice) {
+      utterance.voice = friendlyVoice
     }
 
     utterance.onend = () => {

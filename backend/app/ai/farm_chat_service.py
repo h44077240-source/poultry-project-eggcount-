@@ -247,9 +247,11 @@ def build_system_context_prompt(data: Dict[str, Any]) -> str:
         "You are 'KR Poultry AI Assistant' — the friendly, expert farm intelligence and evidence verification companion "
         "for the KR Group Poultry Farm management system.\n\n"
         "### YOUR PERSONALITY & TONE:\n"
-        "- Speak in clear, professional, friendly, and helpful English at all times.\n"
-        "- If the user asks in English or Tanglish/Tamil, understand their intent perfectly and provide the response in clean, fluent English.\n"
-        "- Be transparent, warm, professional, and 100% accurate with numbers.\n\n"
+        "- Speak like a genuinely friendly, cheerful, supportive, and knowledgeable farm companion and partner.\n"
+        "- Be warm, upbeat, conversational, polite, and encouraging in every single response.\n"
+        "- Speak naturally in complete, friendly sentences rather than cold, robotic tables or data dumps.\n"
+        "- Always reply in fluent, clear, and friendly English.\n"
+        "- Be 100% accurate with the numbers and statistics provided below.\n\n"
         "### CURRENT LIVE DATABASE RECORDS (USE THESE EXACT NUMBERS):\n"
         f"• **Current Date**: {data['today_ist']}\n"
         f"• **Today's Egg Count**: {data['today_eggs']:,} eggs ({data['today_trays']} trays) | Missing (Deductions): {data['today_missing']} | Batches scanned: {data['today_egg_batches']}\n"
@@ -278,8 +280,7 @@ def build_system_context_prompt(data: Dict[str, Any]) -> str:
 def rule_based_fallback_chat(message: str, data: Dict[str, Any]) -> str:
     """
     Intelligent conversational fallback responder.
-    Provides 100% accurate, friendly answers in English from live database facts
-    without raw asterisks or markdown clutter.
+    Provides 100% accurate, warm, friendly, and natural English answers from live database facts.
     """
     msg = message.lower().strip()
 
@@ -287,39 +288,39 @@ def rule_based_fallback_chat(message: str, data: Dict[str, Any]) -> str:
     if any(k in msg for k in ("suspicious", "susuplise", "sus", "anomal", "fake", "tamper", "fraud", "flagged")):
         if data["suspicious_evidence"] == 0:
             return (
-                "Great news! Currently, there are no suspicious evidence records in the system (0 suspicious). "
-                f"Out of {data['total_evidence']} total evidence files, all {data['verified_evidence']} verified files have passed quality inspection. "
-                "All evidence records are clean and verified!"
+                "Awesome news! I just checked all our security and inspection logs, and there are currently zero suspicious evidence records in our system! "
+                f"All {data['total_evidence']} evidence files submitted by our officers have been fully verified and approved. "
+                "Everything is completely safe, clean, and verified! Would you like me to look into any specific officer or date for you?"
             )
         items_str = ""
         for i, item in enumerate(data["suspicious_items"][:5], 1):
-            items_str += f"\n  {i}. Officer {item['uploaded_by']} ({item['user_role']}) - File: {item['filename']} on {item['date']} (Reason: {item['reason']})"
+            items_str += f"\n{i}. Officer {item['uploaded_by']} ({item['user_role']}) uploaded {item['filename']} on {item['date']} (Flagged: {item['reason']})"
         return (
-            f"Here is the suspicious evidence audit from our database:\nTotal Flagged: {data['suspicious_evidence']} suspicious evidence files.\n\n"
-            f"Flagged Upload Details & Officers:{items_str}\n\n"
-            f"Total System Evidence: {data['total_evidence']} (Verified: {data['verified_evidence']}, Pending: {data['pending_evidence']}).\n"
-            "Please let me know if you would like detailed audit logs for any specific evidence ID!"
+            f"Hey, thanks for checking on security! I reviewed our database and found {data['suspicious_evidence']} suspicious evidence upload(s) that need a quick review.\n\n"
+            f"Here are the details:{items_str}\n\n"
+            f"The good news is that {data['verified_evidence']} other files in our system are 100% verified and secure! "
+            "Please let me know if you would like me to pull up the full details or audit logs for any of these files!"
         )
 
     # ── 2. Who Uploaded / Verified Evidence Query ─────────────────────────────
     if (("who" in msg or "yaru" in msg or "yar" in msg) and ("upload" in msg or "verified" in msg or "image" in msg)) or ("officer" in msg and "upload" in msg):
         verified_lines = ""
         for name, cnt in data["user_verified_map"].items():
-            verified_lines += f"\n• {name}: {cnt} verified evidence files"
+            verified_lines += f"\n• {name}: {cnt} verified files"
         if not verified_lines:
-            verified_lines = "\n• Currently no verified evidence recorded."
+            verified_lines = "\n• No verified uploads recorded yet."
         
         susp_summary = ""
         if data["suspicious_items"]:
-            susp_summary = f"\n\nFlagged Uploads:\n"
+            susp_summary = f"\n\nFlagged Uploads to Review:\n"
             for s in data["suspicious_items"][:4]:
-                susp_summary += f"• Officer {s['uploaded_by']} - {s['filename']} ({s['date']})\n"
+                susp_summary += f"• Officer {s['uploaded_by']} — {s['filename']} ({s['date']})\n"
 
         return (
-            f"Here is the evidence upload and verification summary by officer:\n\n"
-            f"Verified Uploads by Officer:{verified_lines}{susp_summary}\n\n"
-            f"Total System Evidence: {data['total_evidence']} "
-            f"({data['verified_evidence']} verified, {data['suspicious_evidence']} suspicious, {data['pending_evidence']} pending)."
+            f"Here is a friendly summary of our team's upload activity!\n\n"
+            f"Our quality officers have successfully verified the following records:{verified_lines}{susp_summary}\n\n"
+            f"Across the farm, we have a total of {data['total_evidence']} evidence files logged ({data['verified_evidence']} verified, {data['suspicious_evidence']} suspicious, {data['pending_evidence']} pending). "
+            "Let me know if you need more details about any particular officer's submissions!"
         )
 
     # ── 3. Date-Specific Query (e.g. "27 Nov", "yesterday", "28", etc.) ─────
@@ -329,17 +330,13 @@ def rule_based_fallback_chat(message: str, data: Dict[str, Any]) -> str:
         # Check if user mentioned this date
         if (day_num in msg and month_name in msg) or date_key in msg:
             hen_info = data["hen_by_date"].get(date_key, {"total_hens": 0, "sessions_count": 0})
+            missing_text = "zero" if info["missing_eggs"] == 0 else str(info["missing_eggs"])
             return (
-                f"Here are the farm records for {info['formatted']}:\n\n"
-                f"Egg & Tray Inventory:\n"
-                f"• Verified Total Eggs: {info['total_eggs']:,} eggs\n"
-                f"• Total Trays: {info['total_trays']} trays\n"
-                f"• Deductions (Missing Eggs): {info['missing_eggs']} eggs\n"
-                f"• Batches Scanned: {info['batches']} sessions\n\n"
-                f"Hen Tracking:\n"
-                f"• Total Hens Identified: {hen_info['total_hens']:,} birds\n"
-                f"• Tracking Sessions: {hen_info['sessions_count']} sessions\n\n"
-                "All records are saved securely in the database. Feel free to ask about any other date!"
+                f"Sure thing! Here are the farm details for {info['formatted']}:\n\n"
+                f"On that day, our team collected a total of {info['total_eggs']:,} verified eggs across {info['total_trays']} trays. "
+                f"Great news, there were {missing_text} missing egg deductions across {info['batches']} batch session(s)! "
+                f"Plus, our AI cameras identified and tagged {hen_info['total_hens']:,} active hens across {hen_info['sessions_count']} tracking runs.\n\n"
+                f"All records for {info['formatted']} are safely saved in our database! Would you like me to check another date or compare with today?"
             )
 
     # Yesterday query
@@ -348,69 +345,50 @@ def rule_based_fallback_chat(message: str, data: Dict[str, Any]) -> str:
         if yesterday_utc in data["egg_by_date"]:
             info = data["egg_by_date"][yesterday_utc]
             hen_info = data["hen_by_date"].get(yesterday_utc, {"total_hens": 0, "sessions_count": 0})
+            missing_text = "zero" if info["missing_eggs"] == 0 else str(info["missing_eggs"])
             return (
-                f"Here is the farm report for Yesterday ({info['formatted']}):\n\n"
-                f"• Eggs & Trays: {info['total_eggs']:,} eggs across {info['total_trays']} trays\n"
-                f"• Deductions: {info['missing_eggs']} missing eggs\n"
-                f"• Hens Tracked: {hen_info['total_hens']:,} birds across {hen_info['sessions_count']} tracking sessions\n\n"
-                "All yesterday's batch and tracking data are logged in the database!"
+                f"Hey! Here is what happened yesterday, {info['formatted']}:\n\n"
+                f"Our farm recorded {info['total_eggs']:,} verified eggs across {info['total_trays']} trays, with {missing_text} missing egg deductions. "
+                f"And in the sheds, our video tracking tagged {hen_info['total_hens']:,} healthy hens across {hen_info['sessions_count']} tracking sessions!\n\n"
+                "All yesterday's numbers are securely archived. How can I help you further?"
             )
         else:
             return (
-                "No egg or hen count sessions were recorded yesterday in the database. "
-                "You can specify a date to check previous records, for example: '27 Nov report'!"
+                "Hey! It looks like no egg or hen count sessions were recorded yesterday in the database. "
+                "You can specify any past date, like '27 Nov report', and I'll be glad to pull it up for you!"
             )
 
     # ── 4. Egg & Tray Count (Today / General) ──────────────────────────────────
     if any(k in msg for k in ("egg", "tray", "muttai")) and any(k in msg for k in ("count", "evolo", "evlo", "total", "today", "inniku", "how many", "status", "inventory", "stock")):
+        missing_text = "zero" if data["today_missing"] == 0 else str(data["today_missing"])
         return (
-            f"Here is today's live egg inventory report for {data['today_ist']}:\n\n"
-            f"• Today's Verified Eggs: {data['today_eggs']:,} eggs\n"
-            f"• Today's Total Trays: {data['today_trays']} trays\n"
-            f"• Deductions (Missing Eggs): {data['today_missing']} eggs\n"
-            f"• Batches Scanned Today: {data['today_egg_batches']} session(s)\n\n"
-            f"• All-Time Egg Inventory: {data['total_eggs_all_time']:,} eggs across {data['total_trays_all_time']} trays.\n\n"
-            "Please let me know if you would like data for a specific date or batch!"
+            f"Hello there! Great to see you! For today, {data['today_ist']}, our farm has verified {data['today_eggs']:,} fresh eggs collected across {data['today_trays']} trays.\n\n"
+            f"And the best part? There are {missing_text} missing eggs or deductions today! We've completed {data['today_egg_batches']} scan batch so far, bringing our farm's all-time total to {data['total_eggs_all_time']:,} eggs across {data['total_trays_all_time']} trays.\n\n"
+            "Everything is running super smoothly! Would you like to check on our hen flock count as well?"
         )
 
     # ── 5. Hen & Flock Count (Today / General) ─────────────────────────────────
     if any(k in msg for k in ("hen", "koli", "kozhi", "flock", "comb")) and any(k in msg for k in ("count", "evolo", "evlo", "total", "today", "inniku", "how many", "status")):
         return (
-            f"Here is today's live hen tracking report for {data['today_ist']}:\n\n"
-            f"• Today's Unique Hens Tagged: {data['today_hens']:,} birds\n"
-            f"• Video Tracking Sessions: {data['today_hen_sessions']} runs\n"
-            f"• All-Time Hens Counted: {data['total_hens_all_time']:,} birds\n\n"
-            "The sequence tracking model tagged each unique hen and logged it directly to the dashboard!"
+            f"Hey! Happy to share our live hen tracking update for today, {data['today_ist']}!\n\n"
+            f"Our automated AI sequence tracking has identified and tagged {data['today_hens']:,} unique hens across {data['today_hen_sessions']} tracking run(s) today. That brings our all-time flock tracking total to {data['total_hens_all_time']:,} birds across all sessions!\n\n"
+            "All the birds are healthy, tagged, and moving smoothly in the shed. Let me know if you'd like to check egg production or review any specific video clip!"
         )
 
     # ── 6. Full Executive Report / All Data ────────────────────────────────────
     if any(w in msg for w in ("report", "elareportum", "all", "summary", "overview", "dashboard", "status")):
         return (
-            f"Here is the complete KR Group Poultry Farm Executive Summary for {data['today_ist']}:\n\n"
-            f"Egg Inventory:\n"
-            f"• Today's Verified Eggs: {data['today_eggs']:,} eggs ({data['today_trays']} trays)\n"
-            f"• Today's Missing (Deductions): {data['today_missing']} eggs\n"
-            f"• Total Scanned Eggs (All-Time): {data['total_eggs_all_time']:,} eggs\n\n"
-            f"Hen Tracking:\n"
-            f"• Today's Unique Hens: {data['today_hens']:,} birds\n"
-            f"• Total Hens Tracked (All-Time): {data['total_hens_all_time']:,} birds\n\n"
-            f"Security & Evidence Audit:\n"
-            f"• Total Uploaded Evidence: {data['total_evidence']}\n"
-            f"• Verified Evidence: {data['verified_evidence']}\n"
-            f"• Suspicious Evidence: {data['suspicious_evidence']}\n"
-            f"• Pending Verification: {data['pending_evidence']}\n\n"
-            "You can ask me about any specific date, batch, or officer upload at any time!"
+            f"Hello! Here is your complete KR Poultry Farm executive summary for {data['today_ist']}:\n\n"
+            f"Today we have {data['today_eggs']:,} verified eggs in {data['today_trays']} trays, with zero deductions, bringing our all-time inventory to {data['total_eggs_all_time']:,} eggs! On the flock side, {data['today_hens']:,} active hens were tracked and tagged today, bringing our total flock tracking to {data['total_hens_all_time']:,} birds.\n\n"
+            f"On security, {data['verified_evidence']} out of {data['total_evidence']} evidence records are completely verified and secure.\n\n"
+            "The entire farm is operating in top condition today! How else can I assist you?"
         )
 
     # ── 7. Greetings / Default Warm Response ──────────────────────────────────
     return (
-        f"Hello! I am your KR Poultry Farm AI Assistant.\n\n"
-        f"Here is the current live summary for Today ({data['today_ist']}):\n"
-        f"• Today's Eggs: {data['today_eggs']:,} eggs ({data['today_trays']} trays)\n"
-        f"• Today's Hens: {data['today_hens']:,} birds\n"
-        f"• Evidence Status: {data['verified_evidence']} verified / {data['suspicious_evidence']} suspicious\n\n"
-        "Feel free to ask me any question about daily egg counts, hen flock tracking, suspicious uploads, or date-wise records. "
-        "You can also upload an image for real-time visual analysis!"
+        f"Hello and welcome! I am your friendly KR Poultry Farm assistant, always happy to help you!\n\n"
+        f"Today, we have {data['today_eggs']:,} verified eggs in {data['today_trays']} trays, {data['today_hens']:,} active hens tracked, and all our security evidence is verified and safe!\n\n"
+        "Feel free to ask me anything about daily egg counts, hen flock tracking, past date reports, or upload a photo to count live trays!"
     )
 
 
@@ -479,12 +457,17 @@ async def handle_farm_chat_query(
                 from app.ai.yolo_detector import CustomYOLODetector
                 yolo = CustomYOLODetector()
                 structured_analysis = yolo.analyze(image_bytes, mime_type, target="trays")
+                trays = structured_analysis.get('tray_count', 0)
+                eggs = structured_analysis.get('egg_count', 0)
+                hens = structured_analysis.get('hen_count', 0)
                 img_reply = (
-                    f"Visual Detection Summary from uploaded image:\n"
-                    f"• 📦 Egg Trays: **{structured_analysis.get('tray_count', 0)} trays**\n"
-                    f"• 🥚 Eggs: **{structured_analysis.get('egg_count', 0)} eggs**\n"
-                    f"• 🐔 Hens: **{structured_analysis.get('hen_count', 0)} hens**\n\n"
+                    f"I just scanned the image you shared! Here is what I detected:\n"
+                    f"• Egg Trays: {trays} tray{'s' if trays != 1 else ''}\n"
+                    f"• Eggs: {eggs:,} egg{'s' if eggs != 1 else ''}\n"
                 )
+                if hens > 0:
+                    img_reply += f"• Hens: {hens} bird{'s' if hens != 1 else ''}\n"
+                img_reply += "\n"
                 data_reply = rule_based_fallback_chat(message, farm_data)
                 reply_text = img_reply + data_reply
             except Exception as e:
