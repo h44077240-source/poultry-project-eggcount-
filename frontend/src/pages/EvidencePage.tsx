@@ -95,7 +95,8 @@ export default function EvidencePage() {
         )}
       </div>
 
-      <div className="card" style={{ padding:0 }}>
+      {/* Desktop Table View */}
+      <div className="card desktop-only-table" style={{ padding:0 }}>
         <div className="table-wrapper">
           <table>
             <thead>
@@ -161,9 +162,87 @@ export default function EvidencePage() {
             </tbody>
           </table>
         </div>
+      </div>
 
-        {/* Pagination */}
-        {data && data.pages > 1 && (
+      {/* Mobile Card List View */}
+      <div className="mobile-card-list">
+        {loading ? (
+          <div className="card" style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)' }}>
+            <div className="spinner" style={{ margin: '0 auto 10px', width: 24, height: 24 }} />
+            Loading evidence records...
+          </div>
+        ) : !data?.items.length ? (
+          <div className="card" style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)' }}>
+            No evidence records found.
+          </div>
+        ) : (
+          data.items.map(ev => (
+            <div key={ev.id} className="card" style={{ padding: '16px 14px', borderRadius: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <span style={{ fontWeight: 700, fontSize: '0.96rem', color: 'var(--text-primary)' }}>
+                  {ev.evidence_number}
+                </span>
+                {!isRestrictedRole && (
+                  <span className={evidenceStatusBadgeClass(ev.status)} style={{ fontSize: '0.72rem', padding: '3px 8px' }}>
+                    {ev.status.replace('_', ' ')}
+                  </span>
+                )}
+              </div>
+
+              <div style={{ background: 'var(--bg-elevated)', borderRadius: 10, padding: '10px 12px', fontSize: '0.76rem', marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-muted)' }}>Officer:</span>
+                  <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{ev.user?.full_name ?? '—'}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-muted)' }}>Captured:</span>
+                  <span style={{ color: 'var(--text-secondary)' }}>{formatDateTime(ev.created_at)}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-muted)' }}>Size:</span>
+                  <span style={{ color: 'var(--text-secondary)' }}>{formatBytes(ev.image_size_bytes)}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ color: 'var(--text-muted)' }}>Hash:</span>
+                  <span className="hash-display" style={{ fontSize: '0.7rem' }}>{truncateHash(ev.image_sha256_hash, 16)}</span>
+                </div>
+                {ev.ai_verification && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4, borderTop: '1px solid var(--border-subtle)' }}>
+                    <span style={{ color: 'var(--text-muted)' }}>AI Verification:</span>
+                    <span className={aiStatusBadgeClass(ev.ai_verification.status)} style={{ fontSize: '0.7rem' }}>
+                      {ev.ai_verification.status}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  className="btn btn-primary btn-sm"
+                  style={{ flex: 1, justifyContent: 'center', padding: '8px 12px', fontWeight: 600 }}
+                  onClick={() => navigate(`/evidence/${ev.id}`)}
+                >
+                  <Eye size={14} /> View Details
+                </button>
+                {!isRestrictedRole && (
+                  <button
+                    className="btn btn-danger btn-sm"
+                    style={{ padding: '8px 12px' }}
+                    onClick={() => handleDelete(ev.id, ev.evidence_number)}
+                    title="Delete"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                )}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Pagination */}
+      {data && data.pages > 1 && (
+        <div className="card" style={{ padding: 0, marginTop: 12 }}>
           <div className="pagination" style={{ padding:'12px 16px', justifyContent:'space-between' }}>
             <span className="pagination-info">
               Page {page} of {data.pages} ({data.total} total)
@@ -178,8 +257,8 @@ export default function EvidencePage() {
               <button className="page-btn" onClick={() => setPage(p => Math.min(data.pages, p+1))} disabled={page === data.pages}>›</button>
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
       {showUploadModal && (
         <UploadEvidenceModal
           onClose={() => setShowUploadModal(false)}

@@ -49,7 +49,8 @@ export default function DevicesPage() {
         </select>
       </div>
 
-      <div className="card" style={{ padding:0 }}>
+      {/* Desktop Table View */}
+      <div className="card desktop-only-table" style={{ padding:0 }}>
         <div className="table-wrapper">
           <table>
             <thead>
@@ -102,6 +103,71 @@ export default function DevicesPage() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* Mobile Card List View */}
+      <div className="mobile-card-list">
+        {loading ? (
+          <div className="card" style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)' }}>
+            <div className="spinner" style={{ margin: '0 auto 10px', width: 24, height: 24 }} />
+            Loading devices...
+          </div>
+        ) : !data?.items.length ? (
+          <div className="card" style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)' }}>
+            No registered devices found.
+          </div>
+        ) : (
+          data.items.map(dev => (
+            <div key={dev.id} className="card" style={{ padding: '16px 14px', borderRadius: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '0.96rem', color: 'var(--text-primary)' }}>
+                    {dev.device_name ?? dev.device_model ?? 'Unknown Device'}
+                  </div>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                    {dev.device_model} • {dev.os_type} {dev.os_version}
+                  </div>
+                </div>
+                <span className={deviceStatusBadgeClass(dev.status)} style={{ fontSize: '0.72rem', padding: '3px 8px' }}>
+                  {dev.status}
+                </span>
+              </div>
+
+              <div style={{ background: 'var(--bg-elevated)', borderRadius: 10, padding: '10px 12px', fontSize: '0.76rem', marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-muted)' }}>Identifier:</span>
+                  <span className="hash-display" style={{ fontSize: '0.7rem' }}>{dev.device_identifier.slice(0, 16)}...</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-muted)' }}>Last Seen:</span>
+                  <span style={{ color: 'var(--text-secondary)' }}>{dev.last_seen ? formatDateTime(dev.last_seen) : '—'}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-muted)' }}>Registered:</span>
+                  <span style={{ color: 'var(--text-secondary)' }}>{formatDateTime(dev.created_at)}</span>
+                </div>
+              </div>
+
+              <div>
+                {dev.status === 'PENDING' && (
+                  <button className="btn btn-primary btn-sm" style={{ width: '100%', justifyContent: 'center', padding: '8px 12px', fontWeight: 600 }} onClick={() => updateStatus(dev.id, 'AUTHORIZED')}>
+                    <CheckCircle size={14} /> Authorize Device
+                  </button>
+                )}
+                {dev.status === 'AUTHORIZED' && (
+                  <button className="btn btn-danger btn-sm" style={{ width: '100%', justifyContent: 'center', padding: '8px 12px', fontWeight: 600 }} onClick={() => updateStatus(dev.id, 'REVOKED')}>
+                    <XCircle size={14} /> Revoke Access
+                  </button>
+                )}
+                {dev.status === 'REVOKED' && (
+                  <button className="btn btn-secondary btn-sm" style={{ width: '100%', justifyContent: 'center', padding: '8px 12px', fontWeight: 600 }} onClick={() => updateStatus(dev.id, 'AUTHORIZED')}>
+                    Re-authorize Device
+                  </button>
+                )}
+              </div>
+            </div>
+          ))
+        )}
       </div>
     </div>
   )

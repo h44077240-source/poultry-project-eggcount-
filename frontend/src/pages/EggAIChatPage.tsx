@@ -692,7 +692,7 @@ export default function EggAIChatPage() {
           </div>
           <div>
             <h1 className="page-title">{t('aiVisionChat.title', 'AI Vision Chat')}</h1>
-            <p className="page-subtitle">
+            <p className="page-subtitle ai-chat-subtitle">
               {t('aiVisionChat.subtitle', 'Ask questions about daily egg counts, hen flock tracking, suspicious evidence, date-wise reports, or upload photos!')}
             </p>
           </div>
@@ -892,6 +892,7 @@ export default function EggAIChatPage() {
 
       {/* ─── Chat Messages ───────────────────────────────────────────── */}
       <div
+        className="ai-chat-messages-container"
         style={{
           flex: 1,
           overflowY: 'auto',
@@ -1175,6 +1176,7 @@ export default function EggAIChatPage() {
 
       {/* ─── Input area ──────────────────────────────────────────────── */}
       <div
+        className="ai-chat-input-area"
         style={{
           flexShrink: 0,
           borderTop: '1px solid var(--border-subtle)',

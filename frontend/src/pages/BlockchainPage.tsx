@@ -77,7 +77,8 @@ export default function BlockchainPage() {
         </div>
       </div>
 
-      <div className="card" style={{ padding:0 }}>
+      {/* Desktop Table View */}
+      <div className="card desktop-only-table" style={{ padding:0 }}>
         <div className="table-wrapper">
           <table>
             <thead>
@@ -140,6 +141,89 @@ export default function BlockchainPage() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* Mobile Card List View */}
+      <div className="mobile-card-list">
+        {loading ? (
+          <div className="card" style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)' }}>
+            <div className="spinner" style={{ margin: '0 auto 10px', width: 24, height: 24 }} />
+            Loading blockchain records...
+          </div>
+        ) : !data?.items.length ? (
+          <div className="card" style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)' }}>
+            No blockchain records found.
+          </div>
+        ) : (
+          data.items.map(ev => {
+            const bc = ev.blockchain_record
+            const isRegistered = bc && bc.status !== 'NOT_REGISTERED'
+            return (
+              <div key={ev.id} className="card" style={{ padding: '16px 14px', borderRadius: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                  <span style={{ fontWeight: 700, fontSize: '0.96rem', color: 'var(--text-primary)' }}>
+                    {ev.evidence_number}
+                  </span>
+                  <span className={blockchainStatusBadgeClass(bc?.status)} style={{ fontSize: '0.72rem', padding: '3px 8px' }}>
+                    {bc?.status?.replace('_', ' ') ?? 'NOT REGISTERED'}
+                  </span>
+                </div>
+
+                <div style={{ background: 'var(--bg-elevated)', borderRadius: 10, padding: '10px 12px', fontSize: '0.76rem', marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ color: 'var(--text-muted)' }}>SHA-256 Hash:</span>
+                    <span className="hash-display" style={{ fontSize: '0.7rem' }}>{truncateHash(ev.image_sha256_hash, 16)}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ color: 'var(--text-muted)' }}>Block #:</span>
+                    <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{bc?.block_number != null ? `#${bc.block_number}` : '—'}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ color: 'var(--text-muted)' }}>Transaction:</span>
+                    <span className="hash-display" style={{ fontSize: '0.68rem' }}>
+                      {bc?.transaction_id ? `${bc.transaction_id.slice(0, 16)}...` : '—'}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ color: 'var(--text-muted)' }}>Registered:</span>
+                    <span style={{ color: 'var(--text-secondary)' }}>{bc?.registered_at ? formatDateTime(bc.registered_at) : '—'}</span>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {!isRegistered ? (
+                    <button
+                      className="btn btn-primary btn-sm"
+                      style={{ flex: 1, justifyContent: 'center', padding: '8px 12px', fontWeight: 600 }}
+                      disabled={processing === ev.id}
+                      onClick={() => register(ev.id)}
+                    >
+                      {processing === ev.id ? <div className="spinner" style={{ width: 12, height: 12 }} /> : <Link size={13} />}
+                      Register
+                    </button>
+                  ) : (
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      style={{ flex: 1, justifyContent: 'center', padding: '8px 12px', fontWeight: 600 }}
+                      disabled={processing === ev.id}
+                      onClick={() => verify(ev.id)}
+                    >
+                      {processing === ev.id ? <div className="spinner" style={{ width: 12, height: 12 }} /> : <CheckCircle size={13} />}
+                      Verify
+                    </button>
+                  )}
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    style={{ flex: 1, justifyContent: 'center', padding: '8px 12px', fontWeight: 600 }}
+                    onClick={() => navigate(`/evidence/${ev.id}`)}
+                  >
+                    View
+                  </button>
+                </div>
+              </div>
+            )
+          })
+        )}
       </div>
     </div>
   )

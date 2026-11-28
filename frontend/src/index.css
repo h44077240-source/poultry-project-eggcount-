@@ -1216,12 +1216,31 @@ tr:hover td { background: rgba(255,255,255,0.02); }
   }
 }
 
+/* ─── Desktop Table vs Mobile Card Views ─── */
+.desktop-only-table {
+  display: block;
+}
+.mobile-card-list {
+  display: none;
+}
+
 /* Mobile Devices (<= 768px) — Native Flutter UX */
 @media (max-width: 768px) {
   /* Prevent horizontal jiggle */
   html, body, #root, .layout {
     overflow-x: hidden !important;
     max-width: 100vw !important;
+  }
+
+  /* Switch from wide tables to native mobile vertical cards */
+  .desktop-only-table {
+    display: none !important;
+  }
+  .mobile-card-list {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+    width: 100% !important;
   }
 
   /* Flutter Mobile Bottom Navigation Bar */
@@ -1551,18 +1570,30 @@ tr:hover td { background: rgba(255,255,255,0.02); }
   }
 
   /* AI Vision Chat Layout on Mobile */
+  .page-content:has(.ai-vision-chat-layout) {
+    padding: 0 !important;
+    overflow: hidden !important;
+    height: calc(100dvh - 52px - 60px) !important;
+    max-height: calc(100dvh - 52px - 60px) !important;
+  }
   .ai-vision-chat-layout {
-    height: calc(100dvh - 120px) !important;
-    margin: -12px !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    margin: 0 !important;
     padding: 8px 10px 4px 10px !important;
     display: flex !important;
     flex-direction: column !important;
     position: relative !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
   }
   .ai-chat-header {
     padding: 8px 10px !important;
     margin-bottom: 6px !important;
     gap: 6px !important;
+  }
+  .ai-chat-subtitle {
+    display: none !important;
   }
   .ai-chat-header-actions {
     width: 100% !important;
@@ -1574,6 +1605,14 @@ tr:hover td { background: rgba(255,255,255,0.02); }
   .ai-chat-header-actions button {
     padding: 3px 8px !important;
     font-size: 0.72rem !important;
+  }
+  .ai-chat-messages-container {
+    padding: 6px 0 10px !important;
+    gap: 12px !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+  .ai-chat-input-area {
+    padding-top: 8px !important;
   }
   .ai-chat-suggestions {
     gap: 6px !important;
