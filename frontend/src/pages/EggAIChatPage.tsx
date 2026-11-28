@@ -177,6 +177,7 @@ function InChatMessageGraph({ chart }: { chart: ChartData }) {
 
   return (
     <div
+      className="in-chat-graph-card"
       style={{
         background: 'var(--bg-elevated, #1e293b)',
         border: '1px solid rgba(56, 189, 248, 0.28)',
@@ -184,6 +185,7 @@ function InChatMessageGraph({ chart }: { chart: ChartData }) {
         padding: '14px 16px',
         width: '100%',
         maxWidth: 440,
+        boxSizing: 'border-box',
         boxShadow: '0 6px 24px rgba(0,0,0,0.3)',
         marginTop: 8,
       }}
@@ -683,31 +685,81 @@ export default function EggAIChatPage() {
   }
 
   return (
-    <div className="page-container page-with-bg ai-vision-chat-layout">
+    <div className="ai-vision-chat-layout">
       {/* ─── Header ──────────────────────────────────────────────────── */}
       <header className="page-header ai-chat-header" style={{ flexShrink: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
-          <div className="page-icon-wrapper" style={{ background: 'var(--brand-500)' }}>
-            <Bot size={20} color="white" />
+        {/* Top bar: Bot Icon, Title, Status, and Right Actions (History & Clear) */}
+        <div className="ai-chat-header-top">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div className="page-icon-wrapper" style={{ background: 'var(--brand-500)', width: 34, height: 34 }}>
+              <Bot size={18} color="white" />
+            </div>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <h1 className="page-title" style={{ fontSize: '1.05rem', margin: 0 }}>
+                  {t('aiVisionChat.title', 'AI Vision Chat')}
+                </h1>
+                <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#10b981', boxShadow: '0 0 6px #10b981' }} />
+              </div>
+              <p className="page-subtitle ai-chat-subtitle" style={{ fontSize: '0.74rem', margin: 0 }}>
+                {t('aiVisionChat.subtitle', 'Daily egg counts, hen flock tracking, suspicious evidence & date-wise reports')}
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="page-title">{t('aiVisionChat.title', 'AI Vision Chat')}</h1>
-            <p className="page-subtitle ai-chat-subtitle">
-              {t('aiVisionChat.subtitle', 'Ask questions about daily egg counts, hen flock tracking, suspicious evidence, date-wise reports, or upload photos!')}
-            </p>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            {/* History Button */}
+            <button
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setShowHistory(true)
+                fetchChatHistory()
+              }}
+              title="View saved day-by-day chat history"
+              style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 600, padding: '5px 9px' }}
+            >
+              <History size={14} color="var(--brand-400, #38bdf8)" />
+              <span className="desktop-only">{t('aiVisionChat.chatHistory', 'History')}</span>
+              {dailyHistory.length > 0 && (
+                <span
+                  style={{
+                    background: 'var(--brand-500)',
+                    color: 'white',
+                    borderRadius: 10,
+                    padding: '0 5px',
+                    fontSize: '0.68rem',
+                    fontWeight: 700,
+                  }}
+                >
+                  {dailyHistory.reduce((acc, d) => acc + d.total_messages, 0)}
+                </span>
+              )}
+            </button>
+
+            {/* Clear Screen Button */}
+            <button
+              className="btn btn-secondary btn-sm"
+              onClick={clearSession}
+              title="Clear current screen messages"
+              style={{ padding: '5px 9px' }}
+            >
+              <Trash2 size={14} />
+            </button>
           </div>
         </div>
 
-        <div className="ai-chat-header-actions" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        {/* Controls Pill Bar: Language, Voice Tone, Voice ON/OFF, and Image Status */}
+        <div className="ai-chat-controls-bar">
           {/* Language Switcher Pill: English / Tanglish */}
           <div
             style={{
               display: 'flex',
               background: 'var(--bg-elevated, #1e293b)',
               borderRadius: 20,
-              padding: 3,
+              padding: 2,
               border: '1px solid var(--border-subtle, rgba(255,255,255,0.12))',
               gap: 2,
+              flexShrink: 0,
             }}
           >
             <button
@@ -717,10 +769,10 @@ export default function EggAIChatPage() {
                 localStorage.setItem('egg_ai_lang', 'en')
               }}
               style={{
-                padding: '4px 10px',
-                borderRadius: 16,
+                padding: '3px 8px',
+                borderRadius: 14,
                 border: 'none',
-                fontSize: '0.74rem',
+                fontSize: '0.72rem',
                 fontWeight: 700,
                 cursor: 'pointer',
                 background: chatLanguage === 'en' ? 'var(--brand-500, #38bdf8)' : 'transparent',
@@ -738,10 +790,10 @@ export default function EggAIChatPage() {
                 localStorage.setItem('egg_ai_lang', 'tanglish')
               }}
               style={{
-                padding: '4px 10px',
-                borderRadius: 16,
+                padding: '3px 8px',
+                borderRadius: 14,
                 border: 'none',
-                fontSize: '0.74rem',
+                fontSize: '0.72rem',
                 fontWeight: 700,
                 cursor: 'pointer',
                 background: chatLanguage === 'tanglish' ? 'var(--brand-500, #38bdf8)' : 'transparent',
@@ -760,9 +812,10 @@ export default function EggAIChatPage() {
               display: 'flex',
               background: 'var(--bg-elevated, #1e293b)',
               borderRadius: 20,
-              padding: 3,
+              padding: 2,
               border: '1px solid var(--border-subtle, rgba(255,255,255,0.12))',
               gap: 2,
+              flexShrink: 0,
             }}
           >
             <button
@@ -772,19 +825,19 @@ export default function EggAIChatPage() {
                 localStorage.setItem('egg_ai_voice_tone', 'cute')
               }}
               style={{
-                padding: '4px 10px',
-                borderRadius: 16,
+                padding: '3px 8px',
+                borderRadius: 14,
                 border: 'none',
-                fontSize: '0.74rem',
+                fontSize: '0.72rem',
                 fontWeight: 700,
                 cursor: 'pointer',
                 background: voiceTone === 'cute' ? 'linear-gradient(135deg, #ec4899, #d946ef)' : 'transparent',
                 color: voiceTone === 'cute' ? '#fff' : 'var(--text-muted, #94a3b8)',
                 transition: 'all 0.2s',
               }}
-              title="Sweet, cute, cheerful voice tone"
+              title="Sweet, cute cheerful voice"
             >
-              🌸 {t('aiVisionChat.cuteVoice', 'Cute Voice')}
+              🌸 Cute
             </button>
             <button
               type="button"
@@ -793,10 +846,10 @@ export default function EggAIChatPage() {
                 localStorage.setItem('egg_ai_voice_tone', 'friendly')
               }}
               style={{
-                padding: '4px 10px',
-                borderRadius: 16,
+                padding: '3px 8px',
+                borderRadius: 14,
                 border: 'none',
-                fontSize: '0.74rem',
+                fontSize: '0.72rem',
                 fontWeight: 700,
                 cursor: 'pointer',
                 background: voiceTone === 'friendly' ? 'var(--brand-500, #38bdf8)' : 'transparent',
@@ -805,7 +858,7 @@ export default function EggAIChatPage() {
               }}
               title="Warm, friendly natural voice"
             >
-              🌟 {t('aiVisionChat.friendlyVoice', 'Friendly')}
+              🌟 Friendly
             </button>
           </div>
 
@@ -823,43 +876,19 @@ export default function EggAIChatPage() {
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: 6,
+              gap: 5,
               fontWeight: 600,
+              fontSize: '0.72rem',
+              padding: '3px 8px',
+              borderRadius: 14,
+              flexShrink: 0,
               background: autoVoice ? 'linear-gradient(135deg, #10b981, #059669)' : undefined,
               borderColor: autoVoice ? '#10b981' : undefined,
               color: autoVoice ? '#fff' : undefined,
             }}
           >
-            {autoVoice ? <Volume2 size={15} /> : <VolumeX size={15} />}
-            <span>{autoVoice ? t('aiVisionChat.voiceOn', 'Voice: ON') : t('aiVisionChat.voiceOff', 'Voice: OFF')}</span>
-          </button>
-
-          {/* History Button */}
-          <button
-            className="btn btn-secondary btn-sm"
-            onClick={() => {
-              setShowHistory(true)
-              fetchChatHistory()
-            }}
-            title="View saved day-by-day chat history"
-            style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}
-          >
-            <History size={15} color="var(--brand-400, #38bdf8)" />
-            <span>{t('aiVisionChat.chatHistory', 'Chat History')}</span>
-            {dailyHistory.length > 0 && (
-              <span
-                style={{
-                  background: 'var(--brand-500)',
-                  color: 'white',
-                  borderRadius: 10,
-                  padding: '1px 6px',
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                }}
-              >
-                {dailyHistory.reduce((acc, d) => acc + d.total_messages, 0)}
-              </span>
-            )}
+            {autoVoice ? <Volume2 size={13} /> : <VolumeX size={13} />}
+            <span>{autoVoice ? 'Voice: ON' : 'Voice: OFF'}</span>
           </button>
 
           {sessionImageFile && (
@@ -867,26 +896,20 @@ export default function EggAIChatPage() {
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 6,
-                padding: '4px 10px',
+                gap: 5,
+                padding: '3px 8px',
                 background: 'rgba(59,130,246,0.12)',
-                borderRadius: 6,
-                fontSize: '0.78rem',
+                borderRadius: 14,
+                fontSize: '0.72rem',
                 color: 'var(--brand-400)',
                 border: '1px solid rgba(59,130,246,0.25)',
+                flexShrink: 0,
               }}
             >
               <ImageIcon size={12} />
-              Image loaded
+              <span>Image loaded</span>
             </div>
           )}
-          <button
-            className="btn btn-secondary btn-sm"
-            onClick={clearSession}
-            title="Clear current screen messages"
-          >
-            Clear Screen
-          </button>
         </div>
       </header>
 
@@ -914,6 +937,7 @@ export default function EggAIChatPage() {
           >
             {/* Avatar */}
             <div
+              className="chat-avatar"
               style={{
                 width: 34,
                 height: 34,
@@ -938,8 +962,9 @@ export default function EggAIChatPage() {
 
             {/* Bubble */}
             <div
+              className="chat-bubble-container"
               style={{
-                maxWidth: '75%',
+                maxWidth: '78%',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 8,
@@ -1047,6 +1072,7 @@ export default function EggAIChatPage() {
               {/* Structured analysis panel (assistant only) */}
               {msg.analysis && !msg.loading && (
                 <div
+                  className="in-chat-analysis-card"
                   style={{
                     background: 'var(--bg-elevated)',
                     border: '1px solid var(--border-subtle)',
@@ -1054,6 +1080,7 @@ export default function EggAIChatPage() {
                     padding: 14,
                     width: '100%',
                     maxWidth: 340,
+                    boxSizing: 'border-box',
                   }}
                 >
                   <div
@@ -1277,15 +1304,14 @@ export default function EggAIChatPage() {
         )}
 
         {/* Textbox + action buttons */}
-        <div className="ai-chat-input-bar" style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+        <div className="ai-chat-input-bar">
           {/* File attach button */}
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn-secondary chat-attach-btn"
             onClick={() => fileInputRef.current?.click()}
             disabled={sending}
             title="Attach an image from files"
-            style={{ padding: '10px 12px', flexShrink: 0 }}
           >
             <Paperclip size={18} />
           </button>
@@ -1300,11 +1326,10 @@ export default function EggAIChatPage() {
           {/* Camera capture button (mobile) */}
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn-secondary chat-attach-btn"
             onClick={() => cameraInputRef.current?.click()}
             disabled={sending}
             title="Take a photo with camera"
-            style={{ padding: '10px 12px', flexShrink: 0 }}
           >
             <Camera size={18} />
           </button>
@@ -1331,30 +1356,15 @@ export default function EggAIChatPage() {
             }
             disabled={sending}
             rows={1}
-            style={{
-              flex: 1,
-              resize: 'none',
-              borderRadius: 10,
-              border: '1px solid var(--border-color)',
-              background: 'var(--bg-elevated)',
-              color: 'var(--text-primary)',
-              padding: '10px 14px',
-              fontSize: '0.9rem',
-              outline: 'none',
-              lineHeight: 1.5,
-              minHeight: 42,
-              maxHeight: 120,
-              overflowY: 'auto',
-            }}
+            className="chat-textarea"
           />
 
           {/* Send button */}
           <button
             id="chat-send-button"
-            className="btn btn-primary"
+            className="btn btn-primary chat-send-btn"
             onClick={handleSend}
             disabled={sending || (!inputText.trim() && !attachedFile)}
-            style={{ padding: '10px 16px', flexShrink: 0 }}
             title="Send message"
           >
             {sending ? <Loader size={16} className="spinner" /> : <Send size={16} />}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Outlet, Navigate } from 'react-router-dom'
+import { Outlet, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import Sidebar from '../components/Sidebar'
 import MobileBottomNav from '../components/MobileBottomNav'
@@ -8,6 +8,8 @@ import { useTranslation } from 'react-i18next'
 
 export default function DashboardLayout() {
   const { isAuthenticated, loading } = useAuth()
+  const location = useLocation()
+  const isChatPage = location.pathname.startsWith('/egg-ai-chat')
   const { t, i18n } = useTranslation()
   const [theme, setTheme] = useState(() => {
     return localStorage.getItem('theme') || 'dark'
@@ -143,7 +145,7 @@ export default function DashboardLayout() {
             </div>
           </div>
         </header>
-        <div className="page-content fade-in">
+        <div className={`page-content fade-in ${isChatPage ? 'page-content-chat' : ''}`}>
           <Outlet />
         </div>
         <MobileBottomNav onOpenMenu={() => setIsMobileMenuOpen(true)} />
