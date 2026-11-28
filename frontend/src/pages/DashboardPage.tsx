@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { dashboardApi } from '../services/api'
 import type { DashboardStats, DailyEggSummary } from '../types'
 import { formatDate } from '../utils/helpers'
@@ -33,6 +34,7 @@ const STATUS_COLORS: Record<string, string> = {
 }
 
 export default function DashboardPage() {
+  const { t } = useTranslation()
   const [stats, setStats] = useState<DashboardStats | null>(null)
   const [trend, setTrend] = useState<TrendPoint[]>([])
   const [statusDist, setStatusDist] = useState<StatusDist[]>([])
@@ -60,7 +62,7 @@ export default function DashboardPage() {
   if (loading) return (
     <div className="loading-screen">
       <div className="spinner" style={{ width:32, height:32 }} />
-      <span>Loading dashboard...</span>
+      <span>{t('common.loading', 'Loading dashboard...')}</span>
     </div>
   )
 
@@ -76,25 +78,25 @@ export default function DashboardPage() {
 
   const statCards = stats ? [
     {
-      label: "Today's Egg Count",
+      label: t('dashboard.todayVerifiedEggs', "Today's Egg Count"),
       value: todayEggsCount,
       icon: Egg,
       color: '#f59e0b',
-      sub: `${todayTraysCount} trays${todayMissingEggs > 0 ? ` • ${todayMissingEggs} deducted` : ''}`
+      sub: `${todayTraysCount} ${t('dashboard.trays', 'trays')}${todayMissingEggs > 0 ? ` • ${todayMissingEggs} ${t('dashboard.deductions', 'deducted')}` : ''}`
     },
     {
-      label: "Today's Hen Count",
+      label: t('dashboard.todayHensCount', "Today's Hen Count"),
       value: todayHensCount,
       icon: Activity,
       color: '#10b981',
-      sub: `${todayHenSessions} flock session${todayHenSessions === 1 ? '' : 's'}`
+      sub: `${todayHenSessions} ${t('dashboard.sessions', 'sessions')}`
     },
-    { label:'Total Evidence', value: stats.total_evidence, icon: Image, color:'#6366f1', sub:`${stats.evidence_today} today` },
-    { label:'Verified',       value: stats.verified_evidence, icon: CheckCircle, color:'#10b981', sub:`${stats.evidence_this_week} this week` },
-    { label:'Suspicious',     value: stats.suspicious_evidence, icon: AlertTriangle, color:'#ef4444', sub:'Requires review' },
-    { label:'Pending Sync',   value: stats.pending_sync, icon: Clock, color:'#f59e0b', sub:'Awaiting upload' },
-    { label:'Active Users',   value: stats.active_users, icon: Users, color:'#8b5cf6', sub:'Registered users' },
-    { label:'Devices',        value: stats.registered_devices, icon: Smartphone, color:'#06b6d4', sub:`${stats.authorized_devices} authorized` },
+    { label: t('dashboard.totalEvidence', 'Total Evidence'), value: stats.total_evidence, icon: Image, color:'#6366f1', sub:`${stats.evidence_today} today` },
+    { label: t('dashboard.verified', 'Verified'), value: stats.verified_evidence, icon: CheckCircle, color:'#10b981', sub:`${stats.evidence_this_week} this week` },
+    { label: t('dashboard.suspicious', 'Suspicious'), value: stats.suspicious_evidence, icon: AlertTriangle, color:'#ef4444', sub: t('dashboard.suspicious', 'Requires review') },
+    { label: t('dashboard.pendingReview', 'Pending Sync'), value: stats.pending_sync, icon: Clock, color:'#f59e0b', sub: t('dashboard.pendingReview', 'Awaiting upload') },
+    { label: 'Active Users', value: stats.active_users, icon: Users, color:'#8b5cf6', sub:'Registered users' },
+    { label: 'Devices', value: stats.registered_devices, icon: Smartphone, color:'#06b6d4', sub:`${stats.authorized_devices} authorized` },
   ] : []
 
 
@@ -104,12 +106,12 @@ export default function DashboardPage() {
     <div className="page-with-bg">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Mission Control</h1>
-          <p className="page-subtitle">Evidence monitoring dashboard — {formatDate(new Date().toISOString())}</p>
+          <h1 className="page-title">{t('dashboard.title', 'Mission Control')}</h1>
+          <p className="page-subtitle">{t('dashboard.subtitle')} — {formatDate(new Date().toISOString())}</p>
         </div>
         <div style={{ display:'flex', alignItems:'center', gap:8 }}>
           <Shield size={16} color="var(--brand-400)" />
-          <span style={{ fontSize:'0.8rem', color:'var(--brand-400)', fontWeight:600 }}>System Secure</span>
+          <span style={{ fontSize:'0.8rem', color:'var(--brand-400)', fontWeight:600 }}>{t('nav.aiActive')}</span>
         </div>
       </div>
 
@@ -134,7 +136,7 @@ export default function DashboardPage() {
         {/* Evidence Trend */}
         <div className="card">
           <div className="card-header">
-            <h3 className="card-title">Evidence Captured (30 Days)</h3>
+            <h3 className="card-title">{t('dashboard.eggProductionTrend', 'Evidence Captured (30 Days)')}</h3>
           </div>
           <ResponsiveContainer width="100%" height={200}>
             <AreaChart data={trend}>
@@ -156,7 +158,7 @@ export default function DashboardPage() {
         {/* Status Distribution */}
         <div className="card">
           <div className="card-header">
-            <h3 className="card-title">Evidence Status Distribution</h3>
+            <h3 className="card-title">{t('dashboard.evidenceStatusDist', 'Evidence Status Distribution')}</h3>
           </div>
           <ResponsiveContainer width="100%" height={200}>
             <PieChart>
@@ -181,10 +183,10 @@ export default function DashboardPage() {
             </div>
             <div>
               <h3 className="card-title" style={{ fontSize: '1.1rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
-                Daily Egg & Tray Count Summary (Date-Wise)
+                {t('dashboard.dailyEggSummary', 'Daily Egg & Tray Count Summary (Date-Wise)')}
               </h3>
               <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0 }}>
-                Total eggs, physical trays and missing egg deductions verified per calendar day
+                {t('dashboard.dailyEggSubtitle', 'Total eggs, physical trays and missing egg deductions verified per calendar day')}
               </p>
             </div>
           </div>
@@ -203,7 +205,7 @@ export default function DashboardPage() {
               gap: 6
             }}
           >
-            <Sparkles size={14} /> Open Egg Counter
+            <Sparkles size={14} /> {t('sidebar.items.Egg Counter', 'Open Egg Counter')}
           </Link>
         </div>
 
@@ -280,10 +282,10 @@ export default function DashboardPage() {
             </div>
             <div>
               <h3 className="card-title" style={{ fontSize: '1.1rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
-                Daily Hen Count Summary (Date-Wise)
+                {t('dashboard.dailyHenSummary', 'Daily Hen Count Summary (Date-Wise)')}
               </h3>
               <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0 }}>
-                Total verified hens counted per calendar day across recorded flock sessions
+                {t('dashboard.dailyHenSubtitle', 'Total verified hens counted per calendar day across recorded flock sessions')}
               </p>
             </div>
           </div>
@@ -302,7 +304,7 @@ export default function DashboardPage() {
               gap: 6
             }}
           >
-            <Activity size={14} /> Open Hen Counting
+            <Activity size={14} /> {t('sidebar.items.Hen Comb Tracking', 'Open Hen Counting')}
           </Link>
         </div>
 

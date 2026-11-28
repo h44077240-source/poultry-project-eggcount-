@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import { aiApi } from '../services/api'
 import {
   Send,
@@ -332,6 +333,7 @@ function cleanTextForSpeech(text: string): string {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function EggAIChatPage() {
+  const { t, i18n } = useTranslation()
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: uid(),
@@ -689,9 +691,9 @@ export default function EggAIChatPage() {
             <Bot size={20} color="white" />
           </div>
           <div>
-            <h1 className="page-title">AI Vision Chat</h1>
+            <h1 className="page-title">{t('aiVisionChat.title', 'AI Vision Chat')}</h1>
             <p className="page-subtitle">
-              Ask questions about daily egg counts, hen flock tracking, suspicious evidence, date-wise reports, or upload photos!
+              {t('aiVisionChat.subtitle', 'Ask questions about daily egg counts, hen flock tracking, suspicious evidence, date-wise reports, or upload photos!')}
             </p>
           </div>
         </div>
@@ -782,7 +784,7 @@ export default function EggAIChatPage() {
               }}
               title="Sweet, cute, cheerful voice tone"
             >
-              🌸 Cute Voice
+              🌸 {t('aiVisionChat.cuteVoice', 'Cute Voice')}
             </button>
             <button
               type="button"
@@ -803,7 +805,7 @@ export default function EggAIChatPage() {
               }}
               title="Warm, friendly natural voice"
             >
-              🌟 Friendly
+              🌟 {t('aiVisionChat.friendlyVoice', 'Friendly')}
             </button>
           </div>
 
@@ -829,7 +831,7 @@ export default function EggAIChatPage() {
             }}
           >
             {autoVoice ? <Volume2 size={15} /> : <VolumeX size={15} />}
-            <span>{autoVoice ? 'Voice: ON' : 'Voice: OFF'}</span>
+            <span>{autoVoice ? t('aiVisionChat.voiceOn', 'Voice: ON') : t('aiVisionChat.voiceOff', 'Voice: OFF')}</span>
           </button>
 
           {/* History Button */}
@@ -843,7 +845,7 @@ export default function EggAIChatPage() {
             style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}
           >
             <History size={15} color="var(--brand-400, #38bdf8)" />
-            <span>Chat History</span>
+            <span>{t('aiVisionChat.chatHistory', 'Chat History')}</span>
             {dailyHistory.length > 0 && (
               <span
                 style={{
@@ -1321,8 +1323,8 @@ export default function EggAIChatPage() {
             onKeyDown={handleKeyDown}
             placeholder={
               sessionImageFile || attachedFile
-                ? 'Ask about the image… (Enter to send)'
-                : 'Ask anything about eggs, hens, reports, or attach an image…'
+                ? (i18n.language?.startsWith('ta') ? 'படத்தைப் பற்றி கேளுங்கள்… (Enter)' : 'Ask about the image… (Enter to send)')
+                : t('aiVisionChat.inputPlaceholder', 'Ask anything about eggs, hens, reports, or attach an image…')
             }
             disabled={sending}
             rows={1}

@@ -1,6 +1,7 @@
 import React from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { LayoutDashboard, Layers, CheckSquare, Image, Menu } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 interface MobileBottomNavProps {
   onOpenMenu: () => void
@@ -8,12 +9,13 @@ interface MobileBottomNavProps {
 
 export default function MobileBottomNav({ onOpenMenu }: MobileBottomNavProps) {
   const location = useLocation()
+  const { t } = useTranslation()
 
   const navItems = [
-    { to: '/', label: 'Dashboard', icon: LayoutDashboard },
-    { to: '/hen-comb-tracking', label: 'Hens', icon: Layers },
-    { to: '/egg-counter', label: 'Eggs', icon: CheckSquare },
-    { to: '/evidence', label: 'Evidence', icon: Image },
+    { to: '/', label: t('nav.dashboard', 'Dashboard'), icon: LayoutDashboard },
+    { to: '/hen-comb-tracking', label: t('nav.hens', 'Hens'), icon: Layers },
+    { to: '/egg-counter', label: t('nav.eggs', 'Eggs'), icon: CheckSquare },
+    { to: '/evidence', label: t('nav.evidence', 'Evidence'), icon: Image },
   ]
 
   return (
@@ -42,12 +44,12 @@ export default function MobileBottomNav({ onOpenMenu }: MobileBottomNavProps) {
         type="button"
         onClick={onOpenMenu}
         className="mobile-nav-item mobile-nav-btn"
-        aria-label="Open Navigation Menu"
+        aria-label={t('nav.menu', 'Menu')}
       >
         <div className="mobile-nav-icon-wrapper">
           <Menu size={20} />
         </div>
-        <span className="mobile-nav-label">Menu</span>
+        <span className="mobile-nav-label">{t('nav.menu', 'Menu')}</span>
       </button>
     </nav>
   )

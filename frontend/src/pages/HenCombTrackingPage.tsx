@@ -1,9 +1,11 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
+import { useTranslation } from 'react-i18next'
 import { Camera, Upload, RefreshCw, FileVideo, Maximize2, Minimize2, X, Video, Scan, CheckCircle2, Activity, Settings, Wifi, WifiOff, History, Trash2, Calendar, Clock, Film, Layers, Sparkles } from 'lucide-react'
 import { getTrackerBaseUrl, getApiBaseUrl, setCustomBackendUrl } from '../utils/apiUrl'
 
 export default function HenCombTrackingPage() {
+  const { t } = useTranslation()
   const [streamUrl, setStreamUrl] = useState<string | null>(null)
   const [streamMode, setStreamMode] = useState<'video' | 'camera' | 'local_video' | null>(null)
   const [localVideoUrl, setLocalVideoUrl] = useState<string | null>(null)
@@ -1515,10 +1517,10 @@ export default function HenCombTrackingPage() {
           </div>
 
           <h2 style={{ fontSize: '2.5rem', fontWeight: 900, marginBottom: 8, color: '#0f172a', letterSpacing: '-0.025em', textShadow: '0 2px 10px rgba(255, 255, 255, 0.85)' }}>
-            Hens Counting
+            {t('henTracking.title', 'Hens Counting')}
           </h2>
           <p style={{ color: '#334155', fontSize: '1.05rem', maxWidth: 660, margin: '0 auto', fontWeight: 600, textShadow: '0 1px 4px rgba(255, 255, 255, 0.9)' }}>
-            Real-time poultry farm vision AI tracking & automatic counting
+            {t('henTracking.subtitle', 'Real-time poultry farm vision AI tracking & automatic counting')}
           </p>
         </div>
 

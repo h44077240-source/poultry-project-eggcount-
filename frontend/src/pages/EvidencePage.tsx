@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { evidenceApi } from '../services/api'
 import type { Evidence, EvidenceStatus, PaginatedResponse } from '../types'
 import {
@@ -22,6 +23,7 @@ const STATUS_OPTIONS: { value: string; label: string }[] = [
 ]
 
 export default function EvidencePage() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const { user } = useAuth()
   const isRestrictedRole = user?.role === 'FIELD_OFFICER' || user?.role === 'VIEWER'
@@ -62,15 +64,15 @@ export default function EvidencePage() {
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Evidence Records</h1>
-          <p className="page-subtitle">{data?.total ?? 0} total records</p>
+          <h1 className="page-title">{t('evidence.title', 'Evidence Records')}</h1>
+          <p className="page-subtitle">{data?.total ?? 0} {t('common.total', 'total records')}</p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="btn btn-primary btn-sm" onClick={() => setShowUploadModal(true)}>
-            <Upload size={14} /> Upload Evidence
+            <Upload size={14} /> {t('evidence.uploadBtn', 'Upload Evidence')}
           </button>
           <button className="btn btn-secondary btn-sm" onClick={fetchData}>
-            <RefreshCw size={14} /> Refresh
+            <RefreshCw size={14} /> {t('common.refresh', 'Refresh')}
           </button>
         </div>
       </div>
@@ -80,7 +82,7 @@ export default function EvidencePage() {
           <Search size={14} />
           <input
             className="form-input search-input"
-            placeholder="Search by evidence number..."
+            placeholder={t('evidence.searchPlaceholder', 'Search by evidence number...')}
             value={search}
             onChange={e => { setSearch(e.target.value); setPage(1) }}
           />
@@ -88,7 +90,7 @@ export default function EvidencePage() {
         {!isRestrictedRole && (
           <select className="form-select" style={{ width:180 }}
             value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}>
-            {STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            {STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.value === '' ? t('evidence.allStatuses', o.label) : o.label}</option>)}
           </select>
         )}
       </div>
@@ -98,14 +100,14 @@ export default function EvidencePage() {
           <table>
             <thead>
               <tr>
-                <th>Evidence #</th>
-                {!isRestrictedRole && <th>Status</th>}
+                <th>{t('evidence.evidenceId', 'Evidence #')}</th>
+                {!isRestrictedRole && <th>{t('evidence.status', 'Status')}</th>}
                 <th>Officer</th>
-                <th>Captured</th>
+                <th>{t('evidence.created', 'Captured')}</th>
                 <th>Size</th>
                 <th>Hash</th>
-                {!isRestrictedRole && <th>AI</th>}
-                <th>Actions</th>
+                {!isRestrictedRole && <th>{t('evidence.aiVerification', 'AI')}</th>}
+                <th>{t('evidence.actions', 'Actions')}</th>
               </tr>
             </thead>
             <tbody>

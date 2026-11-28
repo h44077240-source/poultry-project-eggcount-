@@ -3,10 +3,12 @@ import { Outlet, Navigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import Sidebar from '../components/Sidebar'
 import MobileBottomNav from '../components/MobileBottomNav'
-import { Shield, Sun, Moon, Menu } from 'lucide-react'
+import { Shield, Sun, Moon, Menu, Globe } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 export default function DashboardLayout() {
   const { isAuthenticated, loading } = useAuth()
+  const { t, i18n } = useTranslation()
   const [theme, setTheme] = useState(() => {
     return localStorage.getItem('theme') || 'dark'
   })
@@ -60,10 +62,36 @@ export default function DashboardLayout() {
               </span>
             </div>
             <span className="topbar-title desktop-only" style={{ fontSize:'0.8rem', color:'var(--text-muted)' }}>
-              Secure Evidence Management Platform
+              {t('nav.securePlatform')}
             </span>
           </div>
           <div style={{ display:'flex', alignItems:'center', gap: 10 }}>
+            {/* Global Language Toggle (Visible on Mobile & Desktop) */}
+            <button
+              onClick={() => {
+                const nextLang = i18n.language?.startsWith('ta') ? 'en' : 'ta'
+                i18n.changeLanguage(nextLang)
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '4px 10px',
+                borderRadius: 20,
+                background: i18n.language?.startsWith('ta') ? 'rgba(245, 158, 11, 0.16)' : 'rgba(59, 130, 246, 0.16)',
+                border: i18n.language?.startsWith('ta') ? '1px solid rgba(245, 158, 11, 0.4)' : '1px solid rgba(59, 130, 246, 0.4)',
+                color: i18n.language?.startsWith('ta') ? '#f59e0b' : '#3b82f6',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                transition: 'all 0.2s ease',
+              }}
+              title="Switch Language / மொழி மாற்றவும்"
+            >
+              <Globe size={14} />
+              <span>{i18n.language?.startsWith('ta') ? '🇮🇳 தமிழ்' : '🇬🇧 EN'}</span>
+            </button>
+
             {/* Live AI Status Pill */}
             <div
               className="ai-status-pill"
@@ -81,7 +109,7 @@ export default function DashboardLayout() {
               }}
             >
               <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#10b981', boxShadow: '0 0 6px #10b981' }} />
-              <span className="ai-status-text">AI Active</span>
+              <span className="ai-status-text">{t('nav.aiActive')}</span>
             </div>
 
             {/* Theme Toggle */}
@@ -100,7 +128,7 @@ export default function DashboardLayout() {
                 cursor: 'pointer',
                 transition: 'all var(--transition)'
               }}
-              title="Toggle Light/Dark Theme"
+              title={t('nav.themeToggle', 'Toggle Light/Dark Theme')}
             >
               {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
             </button>
@@ -111,7 +139,7 @@ export default function DashboardLayout() {
                 background:'#10b981',
                 boxShadow:'0 0 6px rgba(16,185,129,0.6)'
               }} />
-              <span style={{ fontSize:'0.75rem', color:'var(--text-muted)' }}>System Online</span>
+              <span style={{ fontSize:'0.75rem', color:'var(--text-muted)' }}>{t('nav.systemOnline')}</span>
             </div>
           </div>
         </header>
