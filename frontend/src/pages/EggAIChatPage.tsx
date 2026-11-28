@@ -18,6 +18,9 @@ import {
   Sparkles,
   Volume2,
   VolumeX,
+  BarChart2,
+  TrendingUp,
+  Globe,
 } from 'lucide-react'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -39,12 +42,35 @@ interface AnalysisData {
   notes: string
 }
 
+export interface ChartMetric {
+  label: string
+  value: number
+  color: string
+  unit?: string
+}
+
+export interface ChartBar {
+  label: string
+  value: number
+  max: number
+  color: string
+}
+
+export interface ChartData {
+  chart_type: string
+  title: string
+  date?: string
+  metrics?: ChartMetric[]
+  bars?: ChartBar[]
+}
+
 interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
   text: string
   imagePreview?: string   // blob URL for user messages
   analysis?: AnalysisData // structured result from assistant
+  chart_data?: ChartData  // interactive graph data from assistant
   loading?: boolean
 }
 
@@ -142,6 +168,140 @@ function renderFormattedMessage(text: string, isUser = false) {
 }
 
 /**
+ * Interactive visual graph widget rendered inside assistant chat messages.
+ * Displays KPI cards, glowing progress bars, and breakdown metrics.
+ */
+function InChatMessageGraph({ chart }: { chart: ChartData }) {
+  if (!chart) return null
+
+  return (
+    <div
+      style={{
+        background: 'var(--bg-elevated, #1e293b)',
+        border: '1px solid rgba(56, 189, 248, 0.28)',
+        borderRadius: 14,
+        padding: '14px 16px',
+        width: '100%',
+        maxWidth: 440,
+        boxShadow: '0 6px 24px rgba(0,0,0,0.3)',
+        marginTop: 8,
+      }}
+    >
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div
+            style={{
+              width: 28,
+              height: 28,
+              borderRadius: 8,
+              background: 'linear-gradient(135deg, rgba(56,189,248,0.25), rgba(99,102,241,0.25))',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <BarChart2 size={16} color="var(--brand-400, #38bdf8)" />
+          </div>
+          <span style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+            {chart.title}
+          </span>
+        </div>
+        <span
+          style={{
+            fontSize: '0.68rem',
+            fontWeight: 800,
+            color: 'var(--brand-400, #38bdf8)',
+            background: 'rgba(56,189,248,0.12)',
+            padding: '2px 8px',
+            borderRadius: 12,
+            border: '1px solid rgba(56,189,248,0.25)',
+            letterSpacing: '0.5px',
+          }}
+        >
+          LIVE GRAPH
+        </span>
+      </div>
+
+      {/* KPI Metric Pill Cards */}
+      {chart.metrics && chart.metrics.length > 0 && (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: `repeat(${Math.min(chart.metrics.length, 3)}, 1fr)`,
+            gap: 8,
+            marginBottom: 14,
+          }}
+        >
+          {chart.metrics.map((m, idx) => (
+            <div
+              key={idx}
+              style={{
+                background: 'rgba(0,0,0,0.3)',
+                border: `1px solid ${m.color}35`,
+                borderRadius: 10,
+                padding: '8px 10px',
+                textAlign: 'center',
+              }}
+            >
+              <div style={{ fontSize: '0.66rem', color: 'var(--text-muted, #94a3b8)', fontWeight: 600, textTransform: 'uppercase', marginBottom: 2 }}>
+                {m.label}
+              </div>
+              <div style={{ fontSize: '1.15rem', fontWeight: 800, color: m.color, lineHeight: 1.1 }}>
+                {typeof m.value === 'number' ? m.value.toLocaleString() : m.value}
+              </div>
+              {m.unit && (
+                <div style={{ fontSize: '0.65rem', color: 'var(--text-muted, #94a3b8)', fontWeight: 500, marginTop: 2 }}>
+                  {m.unit}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Interactive Visual Progress Bars */}
+      {chart.bars && chart.bars.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {chart.bars.map((b, bIdx) => {
+            const pct = Math.min(100, Math.max(6, Math.round((b.value / (b.max || 1)) * 100)))
+            return (
+              <div key={bIdx}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', marginBottom: 4, fontWeight: 600 }}>
+                  <span style={{ color: 'var(--text-secondary, #cbd5e1)' }}>{b.label}</span>
+                  <span style={{ color: b.color, fontWeight: 700 }}>{b.value.toLocaleString()}</span>
+                </div>
+                <div
+                  style={{
+                    height: 8,
+                    width: '100%',
+                    background: 'rgba(255,255,255,0.08)',
+                    borderRadius: 6,
+                    overflow: 'hidden',
+                    position: 'relative',
+                  }}
+                >
+                  <div
+                    style={{
+                      height: '100%',
+                      width: `${pct}%`,
+                      background: `linear-gradient(90deg, ${b.color}88, ${b.color})`,
+                      borderRadius: 6,
+                      boxShadow: `0 0 10px ${b.color}66`,
+                      transition: 'width 0.6s cubic-bezier(0.4, 0, 0.2, 1)',
+                    }}
+                  />
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
  * Clean text for natural speech synthesis.
  * Strips emojis, markdown, and transforms text into warm, natural spoken sentences.
  */
@@ -200,6 +360,17 @@ export default function EggAIChatPage() {
     const saved = localStorage.getItem('egg_ai_auto_voice')
     return saved !== null ? saved === 'true' : true // Enabled by default
   })
+
+  // Voice Persona: 'cute' | 'friendly' | 'calm'
+  const [voiceTone, setVoiceTone] = useState<'cute' | 'friendly' | 'calm'>(() => {
+    return (localStorage.getItem('egg_ai_voice_tone') as any) || 'cute'
+  })
+
+  // Language Mode: 'en' for English | 'tanglish' for Tanglish
+  const [chatLanguage, setChatLanguage] = useState<'en' | 'tanglish'>(() => {
+    return (localStorage.getItem('egg_ai_lang') as any) || 'en'
+  })
+
   const [speakingId, setSpeakingId] = useState<string | null>(null)
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([])
 
@@ -247,27 +418,35 @@ export default function EggAIChatPage() {
 
     const utterance = new SpeechSynthesisUtterance(clean)
     utterance.lang = 'en-US'
-    // Pitch 1.08 gives a warm, enthusiastic, friendly, and cheerful conversational tone
-    utterance.pitch = 1.08
-    // Rate 1.0 gives a natural, friendly conversational talking speed
-    utterance.rate = 1.0
 
-    // Priority for warm, friendly conversational neural voices:
+    // Configure cute vs friendly vs calm speech profile
+    if (voiceTone === 'cute') {
+      utterance.pitch = 1.25 // Sweet, cute, animated, cheerful higher pitch!
+      utterance.rate = 1.02 // Lively, playful, sweet conversational speed
+    } else if (voiceTone === 'friendly') {
+      utterance.pitch = 1.08 // Warm, friendly conversational
+      utterance.rate = 1.0
+    } else {
+      utterance.pitch = 1.0 // Calm professional
+      utterance.rate = 0.95
+    }
+
+    // Priority for sweet, cute, natural neural female voices:
     const voicePool = availableVoices.length > 0 ? availableVoices : window.speechSynthesis.getVoices()
     const englishVoices = voicePool.filter((v) => v.lang.startsWith('en'))
 
-    const friendlyVoice =
+    const cuteVoice =
       englishVoices.find((v) => /Jenny|Aria/i.test(v.name)) ||
-      englishVoices.find((v) => /Google (US|UK) English/i.test(v.name)) ||
+      englishVoices.find((v) => /Google UK English Female|Google US English/i.test(v.name)) ||
+      englishVoices.find((v) => /Samantha|Victoria|Zira/i.test(v.name)) ||
       englishVoices.find((v) => /Natural|Neural/i.test(v.name)) ||
-      englishVoices.find((v) => /Samantha|Zira/i.test(v.name)) ||
       englishVoices.find((v) => /female/i.test(v.name)) ||
       englishVoices.find((v) => !/David|Desktop/i.test(v.name)) ||
       englishVoices[0] ||
       voicePool[0]
 
-    if (friendlyVoice) {
-      utterance.voice = friendlyVoice
+    if (cuteVoice) {
+      utterance.voice = cuteVoice
     }
 
     utterance.onend = () => {
@@ -375,6 +554,22 @@ export default function EggAIChatPage() {
   }
 
   const handleLoadConversation = (conv: HistoryConversation) => {
+    let structuredAnalysis: any = undefined
+    let chartData: any = undefined
+    if (conv.structured_data) {
+      try {
+        const parsed = JSON.parse(conv.structured_data)
+        if (parsed.chart_data) {
+          chartData = parsed.chart_data
+        }
+        if (parsed.analysis) {
+          structuredAnalysis = parsed.analysis
+        } else if (parsed.egg_count !== undefined) {
+          structuredAnalysis = parsed
+        }
+      } catch {}
+    }
+
     setMessages((prev) => [
       ...prev,
       {
@@ -386,6 +581,8 @@ export default function EggAIChatPage() {
         id: uid(),
         role: 'assistant',
         text: conv.assistant_reply,
+        analysis: structuredAnalysis,
+        chart_data: chartData,
       },
     ])
     setShowHistory(false)
@@ -428,17 +625,18 @@ export default function EggAIChatPage() {
     try {
       const formData = new FormData()
       formData.append('message', text || 'Please analyze this image.')
+      formData.append('language', chatLanguage)
       if (imageToSend) {
         formData.append('image', imageToSend)
       }
 
       const response = await aiApi.chatAnalyze(formData)
-      const { reply, analysis } = response.data
+      const { reply, analysis, chart_data } = response.data
 
       setMessages((prev) =>
         prev.map((m) =>
           m.id === loadingMsg.id
-            ? { ...m, text: reply, analysis: analysis || undefined, loading: false }
+            ? { ...m, text: reply, analysis: analysis || undefined, chart_data: chart_data || undefined, loading: false }
             : m
         )
       )
@@ -498,7 +696,117 @@ export default function EggAIChatPage() {
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {/* Language Switcher Pill: English / Tanglish */}
+          <div
+            style={{
+              display: 'flex',
+              background: 'var(--bg-elevated, #1e293b)',
+              borderRadius: 20,
+              padding: 3,
+              border: '1px solid var(--border-subtle, rgba(255,255,255,0.12))',
+              gap: 2,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setChatLanguage('en')
+                localStorage.setItem('egg_ai_lang', 'en')
+              }}
+              style={{
+                padding: '4px 10px',
+                borderRadius: 16,
+                border: 'none',
+                fontSize: '0.74rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                background: chatLanguage === 'en' ? 'var(--brand-500, #38bdf8)' : 'transparent',
+                color: chatLanguage === 'en' ? '#fff' : 'var(--text-muted, #94a3b8)',
+                transition: 'all 0.2s',
+              }}
+              title="Speak & reply in English"
+            >
+              🇬🇧 English
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setChatLanguage('tanglish')
+                localStorage.setItem('egg_ai_lang', 'tanglish')
+              }}
+              style={{
+                padding: '4px 10px',
+                borderRadius: 16,
+                border: 'none',
+                fontSize: '0.74rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                background: chatLanguage === 'tanglish' ? 'var(--brand-500, #38bdf8)' : 'transparent',
+                color: chatLanguage === 'tanglish' ? '#fff' : 'var(--text-muted, #94a3b8)',
+                transition: 'all 0.2s',
+              }}
+              title="Speak & reply in Tanglish (Tamil in English)"
+            >
+              🇮🇳 Tanglish
+            </button>
+          </div>
+
+          {/* Cute Voice Persona Selector */}
+          <div
+            style={{
+              display: 'flex',
+              background: 'var(--bg-elevated, #1e293b)',
+              borderRadius: 20,
+              padding: 3,
+              border: '1px solid var(--border-subtle, rgba(255,255,255,0.12))',
+              gap: 2,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setVoiceTone('cute')
+                localStorage.setItem('egg_ai_voice_tone', 'cute')
+              }}
+              style={{
+                padding: '4px 10px',
+                borderRadius: 16,
+                border: 'none',
+                fontSize: '0.74rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                background: voiceTone === 'cute' ? 'linear-gradient(135deg, #ec4899, #d946ef)' : 'transparent',
+                color: voiceTone === 'cute' ? '#fff' : 'var(--text-muted, #94a3b8)',
+                transition: 'all 0.2s',
+              }}
+              title="Sweet, cute, cheerful voice tone"
+            >
+              🌸 Cute Voice
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setVoiceTone('friendly')
+                localStorage.setItem('egg_ai_voice_tone', 'friendly')
+              }}
+              style={{
+                padding: '4px 10px',
+                borderRadius: 16,
+                border: 'none',
+                fontSize: '0.74rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                background: voiceTone === 'friendly' ? 'var(--brand-500, #38bdf8)' : 'transparent',
+                color: voiceTone === 'friendly' ? '#fff' : 'var(--text-muted, #94a3b8)',
+                transition: 'all 0.2s',
+              }}
+              title="Warm, friendly natural voice"
+            >
+              🌟 Friendly
+            </button>
+          </div>
+
           {/* Voice Auto-Narrate Toggle */}
           <button
             type="button"
@@ -728,6 +1036,11 @@ export default function EggAIChatPage() {
                 </div>
               )}
 
+              {/* Interactive Visual In-Chat Graph (assistant only) */}
+              {msg.chart_data && !msg.loading && (
+                <InChatMessageGraph chart={msg.chart_data} />
+              )}
+
               {/* Structured analysis panel (assistant only) */}
               {msg.analysis && !msg.loading && (
                 <div
@@ -877,13 +1190,22 @@ export default function EggAIChatPage() {
             msOverflowStyle: 'none',
           }}
         >
-          {[
-            { label: '🥚 Today Egg Count', query: "What is today's total egg and tray count?" },
-            { label: '🐔 Today Hen Count', query: "What is today's hen tracking count?" },
-            { label: '⚠️ Suspicious Evidence', query: 'Who uploaded suspicious evidence images and what was flagged?' },
-            { label: '📊 All Reports Summary', query: 'Give me a complete farm report summary' },
-            { label: '📅 27 Nov Report', query: 'What was the egg and hen count on 27 Nov?' },
-          ].map((chip) => (
+          {(chatLanguage === 'tanglish'
+            ? [
+                { label: '🥚 Inniku Egg Count', query: "Inniku total egg and tray count evolo?" },
+                { label: '🐔 Inniku Hen Count', query: "Inniku live hen tracking count evolo?" },
+                { label: '⚠️ Suspicious Evidence', query: "Suspicious evidence yaru upload panna?" },
+                { label: '📊 Farm Full Report', query: "Farm-oda complete report summary sollu bro" },
+                { label: '📅 27 Nov Report', query: "27 Nov date-la egg count evolo bro?" },
+              ]
+            : [
+                { label: '🥚 Today Egg Count', query: "What is today's total egg and tray count?" },
+                { label: '🐔 Today Hen Count', query: "What is today's hen tracking count?" },
+                { label: '⚠️ Suspicious Evidence', query: "Who uploaded suspicious evidence images and what was flagged?" },
+                { label: '📊 All Reports Summary', query: "Give me a complete farm report summary" },
+                { label: '📅 27 Nov Report', query: "What was the egg and hen count on 27 Nov?" },
+              ]
+          ).map((chip) => (
             <button
               key={chip.label}
               type="button"

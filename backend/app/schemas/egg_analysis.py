@@ -1,7 +1,7 @@
 """
 Pydantic schemas for egg & tray analysis (OpenAI Vision endpoint).
 """
-from typing import Literal, Optional
+from typing import Any, Dict, Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -50,4 +50,8 @@ class ChatAnalyzeResponse(BaseModel):
     analysis: Optional[EggAnalysisResponse] = Field(
         default=None,
         description="Structured analysis result if an image was provided",
+    )
+    chart_data: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Structured visualization metrics and chart data for inline chat rendering",
     )

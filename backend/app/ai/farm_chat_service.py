@@ -210,7 +210,7 @@ def get_live_farm_data(db: Session) -> Dict[str, Any]:
     }
 
 
-def build_system_context_prompt(data: Dict[str, Any]) -> str:
+def build_system_context_prompt(data: Dict[str, Any], language: str = "en") -> str:
     """Create a rich, structured prompt containing all current live data."""
     # Format date-wise egg rows
     egg_rows = []
@@ -250,8 +250,8 @@ def build_system_context_prompt(data: Dict[str, Any]) -> str:
         "- Speak like a genuinely friendly, cheerful, supportive, and knowledgeable farm companion and partner.\n"
         "- Be warm, upbeat, conversational, polite, and encouraging in every single response.\n"
         "- Speak naturally in complete, friendly sentences rather than cold, robotic tables or data dumps.\n"
-        "- Always reply in fluent, clear, and friendly English.\n"
-        "- Be 100% accurate with the numbers and statistics provided below.\n\n"
+        + ("- Reply in fluent, friendly, cute Tanglish (Tamil words written in English letters, e.g. 'Vanakkam bro! Inniku namma farm-la verified egg count total 1,440 eggs...'). Keep it sweet, cheerful, polite, and warm!\n" if language == "tanglish" else "- Always reply in fluent, clear, and friendly English.\n")
+        + "- Be 100% accurate with the numbers and statistics provided below.\n\n"
         "### CURRENT LIVE DATABASE RECORDS (USE THESE EXACT NUMBERS):\n"
         f"• **Current Date**: {data['today_ist']}\n"
         f"• **Today's Egg Count**: {data['today_eggs']:,} eggs ({data['today_trays']} trays) | Missing (Deductions): {data['today_missing']} | Batches scanned: {data['today_egg_batches']}\n"
@@ -277,16 +277,133 @@ def build_system_context_prompt(data: Dict[str, Any]) -> str:
     )
 
 
-def rule_based_fallback_chat(message: str, data: Dict[str, Any]) -> str:
+def build_chart_data_for_query(message: str, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """
-    Intelligent conversational fallback responder.
-    Provides 100% accurate, warm, friendly, and natural English answers from live database facts.
+    Constructs clean, structured visual chart data for interactive graphs in chat.
+    Supports bar charts, metrics progress cards, and date breakdowns.
     """
     msg = message.lower().strip()
+
+    # 1. Date-specific query chart
+    for date_key, info in data.get("egg_by_date", {}).items():
+        day_num = info["formatted"].split()[0]
+        month_name = info["formatted"].split()[1].lower()
+        if (day_num in msg and month_name in msg) or date_key in msg:
+            hen_info = data.get("hen_by_date", {}).get(date_key, {"total_hens": 0, "sessions_count": 0})
+            max_egg = max(info["total_eggs"], 1800)
+            return {
+                "chart_type": "date_report",
+                "title": f"Report: {info['formatted']}",
+                "date": info["formatted"],
+                "metrics": [
+                    {"label": "Verified Eggs", "value": info["total_eggs"], "color": "#f59e0b", "unit": "eggs"},
+                    {"label": "Total Trays", "value": info["total_trays"], "color": "#3b82f6", "unit": "trays"},
+                    {"label": "Deductions", "value": info["missing_eggs"], "color": "#10b981" if info["missing_eggs"] == 0 else "#ef4444", "unit": "deducted"},
+                    {"label": "Hens Tracked", "value": hen_info["total_hens"], "color": "#10b981", "unit": "birds"},
+                ],
+                "bars": [
+                    {"label": "Eggs", "value": info["total_eggs"], "max": max_egg, "color": "#f59e0b"},
+                    {"label": "Trays (x30)", "value": info["total_trays"] * 30, "max": max_egg, "color": "#3b82f6"},
+                    {"label": "Hens", "value": hen_info["total_hens"], "max": max(hen_info["total_hens"], 500), "color": "#10b981"},
+                ]
+            }
+
+    # 2. Egg & Tray Count Chart
+    if any(k in msg for k in ("egg", "tray", "muttai")) and any(k in msg for k in ("count", "evolo", "evlo", "total", "today", "inniku", "inventory", "stock")):
+        today_eggs = data["today_eggs"]
+        today_trays = data["today_trays"]
+        today_missing = data["today_missing"]
+        max_cap = max(today_eggs, today_trays * 30, 2000)
+        return {
+            "chart_type": "egg_inventory",
+            "title": f"Today's Egg & Tray Live Inventory",
+            "metrics": [
+                {"label": "Verified Eggs", "value": today_eggs, "color": "#f59e0b", "unit": "eggs"},
+                {"label": "Trays Counted", "value": today_trays, "color": "#3b82f6", "unit": "trays"},
+                {"label": "Deductions", "value": today_missing, "color": "#10b981" if today_missing == 0 else "#ef4444", "unit": "eggs"},
+                {"label": "All-Time Eggs", "value": data["total_eggs_all_time"], "color": "#8b5cf6", "unit": "eggs"},
+            ],
+            "bars": [
+                {"label": "Verified Eggs", "value": today_eggs, "max": max_cap, "color": "#f59e0b"},
+                {"label": "Trays Capacity (30/Tray)", "value": today_trays * 30, "max": max_cap, "color": "#3b82f6"},
+                {"label": "Missing Deductions", "value": today_missing, "max": max(today_missing, 50), "color": "#10b981" if today_missing == 0 else "#ef4444"},
+            ]
+        }
+
+    # 3. Hen & Flock Tracking Chart
+    if any(k in msg for k in ("hen", "koli", "kozhi", "flock", "comb")) and any(k in msg for k in ("count", "evolo", "evlo", "total", "today", "inniku", "how many", "status")):
+        today_hens = data["today_hens"]
+        today_sess = data["today_hen_sessions"]
+        return {
+            "chart_type": "hen_flock",
+            "title": f"Live Hen Flock Tracking Overview",
+            "metrics": [
+                {"label": "Unique Hens Tagged", "value": today_hens, "color": "#10b981", "unit": "birds"},
+                {"label": "Video Runs Today", "value": today_sess, "color": "#6366f1", "unit": "runs"},
+                {"label": "All-Time Tracked", "value": data["total_hens_all_time"], "color": "#0ea5e9", "unit": "birds"},
+            ],
+            "bars": [
+                {"label": "Today Unique Hens", "value": today_hens, "max": max(today_hens, 500), "color": "#10b981"},
+                {"label": "Flock Sessions (x50)", "value": today_sess * 50, "max": max(today_hens, 500), "color": "#6366f1"},
+            ]
+        }
+
+    # 4. Full Executive Report Chart
+    if any(w in msg for w in ("report", "elareportum", "all", "summary", "overview", "dashboard", "status")):
+        return {
+            "chart_type": "executive_summary",
+            "title": f"KR Farm Overview & Performance Dashboard",
+            "metrics": [
+                {"label": "Eggs Today", "value": data["today_eggs"], "color": "#f59e0b", "unit": f"{data['today_trays']} trays"},
+                {"label": "Hens Tracked", "value": data["today_hens"], "color": "#10b981", "unit": "birds"},
+                {"label": "Verified Files", "value": data["verified_evidence"], "color": "#3b82f6", "unit": "files"},
+                {"label": "Suspicious", "value": data["suspicious_evidence"], "color": "#ef4444" if data["suspicious_evidence"] > 0 else "#10b981", "unit": "flagged"},
+            ],
+            "bars": [
+                {"label": "Today Eggs (x10)", "value": data["today_eggs"] // 10, "max": 200, "color": "#f59e0b"},
+                {"label": "Active Hens", "value": data["today_hens"], "max": 500, "color": "#10b981"},
+                {"label": "Clean Evidence", "value": data["verified_evidence"] * 10, "max": 500, "color": "#3b82f6"},
+            ]
+        }
+
+    # 5. Suspicious Evidence Chart
+    if any(k in msg for k in ("suspicious", "susuplise", "sus", "anomal", "fake", "tamper", "fraud", "flagged")):
+        return {
+            "chart_type": "security_audit",
+            "title": "Evidence Integrity & Tamper Audit",
+            "metrics": [
+                {"label": "Total Uploads", "value": data["total_evidence"], "color": "#6366f1", "unit": "files"},
+                {"label": "Verified Clean", "value": data["verified_evidence"], "color": "#10b981", "unit": "files"},
+                {"label": "Suspicious Flagged", "value": data["suspicious_evidence"], "color": "#ef4444", "unit": "files"},
+                {"label": "Pending Check", "value": data["pending_evidence"], "color": "#f59e0b", "unit": "files"},
+            ],
+            "bars": [
+                {"label": "Verified Clean", "value": data["verified_evidence"], "max": max(data["total_evidence"], 1), "color": "#10b981"},
+                {"label": "Suspicious Flagged", "value": data["suspicious_evidence"], "max": max(data["total_evidence"], 1), "color": "#ef4444"},
+                {"label": "Pending Review", "value": data["pending_evidence"], "max": max(data["total_evidence"], 1), "color": "#f59e0b"},
+            ]
+        }
+
+    return None
+
+
+def rule_based_fallback_chat(message: str, data: Dict[str, Any], language: str = "en") -> str:
+    """
+    Intelligent conversational fallback responder.
+    Provides 100% accurate, warm, friendly answers in English or Tanglish from live database facts.
+    """
+    msg = message.lower().strip()
+    is_tanglish = (language == "tanglish")
 
     # ── 1. Suspicious Evidence Query ─────────────────────────────────────────
     if any(k in msg for k in ("suspicious", "susuplise", "sus", "anomal", "fake", "tamper", "fraud", "flagged")):
         if data["suspicious_evidence"] == 0:
+            if is_tanglish:
+                return (
+                    "Super news bro! Namma farm security audit check pannen, currently zero (0) suspicious files! "
+                    f"Motham irukura {data['total_evidence']} evidence files-um 100% verified and safe-aa irukku bro. "
+                    "Vera ethaavathu officer pathi check pannanuma bro?"
+                )
             return (
                 "Awesome news! I just checked all our security and inspection logs, and there are currently zero suspicious evidence records in our system! "
                 f"All {data['total_evidence']} evidence files submitted by our officers have been fully verified and approved. "
@@ -295,6 +412,12 @@ def rule_based_fallback_chat(message: str, data: Dict[str, Any]) -> str:
         items_str = ""
         for i, item in enumerate(data["suspicious_items"][:5], 1):
             items_str += f"\n{i}. Officer {item['uploaded_by']} ({item['user_role']}) uploaded {item['filename']} on {item['date']} (Flagged: {item['reason']})"
+        if is_tanglish:
+            return (
+                f"Bro, namma security audit-la {data['suspicious_evidence']} suspicious evidence uploads irukku.\n\n"
+                f"Details:{items_str}\n\n"
+                f"Mitham irukura {data['verified_evidence']} files 100% verified and secure-aa irukku bro! Audit logs paakanuma sollunga bro!"
+            )
         return (
             f"Hey, thanks for checking on security! I reviewed our database and found {data['suspicious_evidence']} suspicious evidence upload(s) that need a quick review.\n\n"
             f"Here are the details:{items_str}\n\n"
@@ -316,6 +439,13 @@ def rule_based_fallback_chat(message: str, data: Dict[str, Any]) -> str:
             for s in data["suspicious_items"][:4]:
                 susp_summary += f"• Officer {s['uploaded_by']} — {s['filename']} ({s['date']})\n"
 
+        if is_tanglish:
+            return (
+                f"Bro, namma team officers-oda upload activity itho!\n\n"
+                f"Quality verification records:{verified_lines}{susp_summary}\n\n"
+                f"Mothama {data['total_evidence']} files logged ({data['verified_evidence']} verified, {data['suspicious_evidence']} suspicious). "
+                "Ethaavathu specific officer pathi details venuma bro?"
+            )
         return (
             f"Here is a friendly summary of our team's upload activity!\n\n"
             f"Our quality officers have successfully verified the following records:{verified_lines}{susp_summary}\n\n"
@@ -325,12 +455,18 @@ def rule_based_fallback_chat(message: str, data: Dict[str, Any]) -> str:
 
     # ── 3. Date-Specific Query (e.g. "27 Nov", "yesterday", "28", etc.) ─────
     for date_key, info in data["egg_by_date"].items():
-        day_num = info["formatted"].split()[0]  # e.g. "27"
-        month_name = info["formatted"].split()[1].lower()  # e.g. "nov"
-        # Check if user mentioned this date
+        day_num = info["formatted"].split()[0]
+        month_name = info["formatted"].split()[1].lower()
         if (day_num in msg and month_name in msg) or date_key in msg:
             hen_info = data["hen_by_date"].get(date_key, {"total_hens": 0, "sessions_count": 0})
             missing_text = "zero" if info["missing_eggs"] == 0 else str(info["missing_eggs"])
+            if is_tanglish:
+                return (
+                    f"Kandippa bro! {info['formatted']} anikku namma farm-la total-aa {info['total_eggs']:,} verified eggs ({info['total_trays']} trays) collect pannirukom bro.\n\n"
+                    f"Super vishayam enna-na deductions {missing_text} eggs mattum thaan! "
+                    f"Flock tracking-la {hen_info['total_hens']:,} active hens ({hen_info['sessions_count']} video runs-la) tag aagi irunthuchu bro.\n\n"
+                    f"{info['formatted']} records elame database-la safe-aa irukku bro!"
+                )
             return (
                 f"Sure thing! Here are the farm details for {info['formatted']}:\n\n"
                 f"On that day, our team collected a total of {info['total_eggs']:,} verified eggs across {info['total_trays']} trays. "
@@ -346,6 +482,11 @@ def rule_based_fallback_chat(message: str, data: Dict[str, Any]) -> str:
             info = data["egg_by_date"][yesterday_utc]
             hen_info = data["hen_by_date"].get(yesterday_utc, {"total_hens": 0, "sessions_count": 0})
             missing_text = "zero" if info["missing_eggs"] == 0 else str(info["missing_eggs"])
+            if is_tanglish:
+                return (
+                    f"Bro, nethu ({info['formatted']}) farm-la total-aa {info['total_eggs']:,} verified eggs ({info['total_trays']} trays) collect aachu bro! "
+                    f"Deductions {missing_text}. Koli count {hen_info['total_hens']:,} hens tag aagirukku bro!"
+                )
             return (
                 f"Hey! Here is what happened yesterday, {info['formatted']}:\n\n"
                 f"Our farm recorded {info['total_eggs']:,} verified eggs across {info['total_trays']} trays, with {missing_text} missing egg deductions. "
@@ -353,6 +494,8 @@ def rule_based_fallback_chat(message: str, data: Dict[str, Any]) -> str:
                 "All yesterday's numbers are securely archived. How can I help you further?"
             )
         else:
+            if is_tanglish:
+                return "Bro, nethu date-ku egg or hen count sessions database-la record aagala bro. Neenga '27 Nov report' mathiri ketaa naan eduthu tharen bro!"
             return (
                 "Hey! It looks like no egg or hen count sessions were recorded yesterday in the database. "
                 "You can specify any past date, like '27 Nov report', and I'll be glad to pull it up for you!"
@@ -361,6 +504,12 @@ def rule_based_fallback_chat(message: str, data: Dict[str, Any]) -> str:
     # ── 4. Egg & Tray Count (Today / General) ──────────────────────────────────
     if any(k in msg for k in ("egg", "tray", "muttai")) and any(k in msg for k in ("count", "evolo", "evlo", "total", "today", "inniku", "how many", "status", "inventory", "stock")):
         missing_text = "zero" if data["today_missing"] == 0 else str(data["today_missing"])
+        if is_tanglish:
+            return (
+                f"Vanakkam bro! Inniku ({data['today_ist']}) namma farm-la total-aa {data['today_eggs']:,} fresh eggs ({data['today_trays']} trays) verified aagirukku bro!\n\n"
+                f"Romba nalla vishayam enna-na inniku missing deductions {missing_text}! Inniku {data['today_egg_batches']} scan batch mudichurukom. "
+                f"All-time total {data['total_eggs_all_time']:,} eggs ({data['total_trays_all_time']} trays) reached bro! Koli count paakannuma bro?"
+            )
         return (
             f"Hello there! Great to see you! For today, {data['today_ist']}, our farm has verified {data['today_eggs']:,} fresh eggs collected across {data['today_trays']} trays.\n\n"
             f"And the best part? There are {missing_text} missing eggs or deductions today! We've completed {data['today_egg_batches']} scan batch so far, bringing our farm's all-time total to {data['total_eggs_all_time']:,} eggs across {data['total_trays_all_time']} trays.\n\n"
@@ -369,6 +518,12 @@ def rule_based_fallback_chat(message: str, data: Dict[str, Any]) -> str:
 
     # ── 5. Hen & Flock Count (Today / General) ─────────────────────────────────
     if any(k in msg for k in ("hen", "koli", "kozhi", "flock", "comb")) and any(k in msg for k in ("count", "evolo", "evlo", "total", "today", "inniku", "how many", "status")):
+        if is_tanglish:
+            return (
+                f"Vanakkam bro! Inniku ({data['today_ist']}) live hen tracking update itho!\n\n"
+                f"Namma automated AI video sequence tracking moolama total-aa {data['today_hens']:,} unique hens-ai tag panni track panniyirukkom bro ({data['today_hen_sessions']} video runs-la). "
+                f"Mothama all-time tracking-la {data['total_hens_all_time']:,} birds record aagirukku. Elaa koli-yum romba healthy-aa irukku bro!"
+            )
         return (
             f"Hey! Happy to share our live hen tracking update for today, {data['today_ist']}!\n\n"
             f"Our automated AI sequence tracking has identified and tagged {data['today_hens']:,} unique hens across {data['today_hen_sessions']} tracking run(s) today. That brings our all-time flock tracking total to {data['total_hens_all_time']:,} birds across all sessions!\n\n"
@@ -377,14 +532,28 @@ def rule_based_fallback_chat(message: str, data: Dict[str, Any]) -> str:
 
     # ── 6. Full Executive Report / All Data ────────────────────────────────────
     if any(w in msg for w in ("report", "elareportum", "all", "summary", "overview", "dashboard", "status")):
+        if is_tanglish:
+            return (
+                f"Vanakkam bro! Inniku ({data['today_ist']}) namma KR Poultry Farm-oda complete summary report itho:\n\n"
+                f"• Muttai: {data['today_eggs']:,} eggs ({data['today_trays']} trays) verified, 0 deductions!\n"
+                f"• Koli: {data['today_hens']:,} unique hens tag aagirukku ({data['today_hen_sessions']} runs).\n"
+                f"• Security Audit: {data['verified_evidence']} verified files safe-aa irukku, {data['suspicious_evidence']} suspicious files irukku.\n\n"
+                f"Farm full-aa top condition-la operate aaguthu bro! Kela irukura graph-la detailed breakdown paathukonga bro!"
+            )
         return (
             f"Hello! Here is your complete KR Poultry Farm executive summary for {data['today_ist']}:\n\n"
             f"Today we have {data['today_eggs']:,} verified eggs in {data['today_trays']} trays, with zero deductions, bringing our all-time inventory to {data['total_eggs_all_time']:,} eggs! On the flock side, {data['today_hens']:,} active hens were tracked and tagged today, bringing our total flock tracking to {data['total_hens_all_time']:,} birds.\n\n"
             f"On security, {data['verified_evidence']} out of {data['total_evidence']} evidence records are completely verified and secure.\n\n"
-            "The entire farm is operating in top condition today! How else can I assist you?"
+            "The entire farm is operating in top condition today! Please check the interactive visual breakdown below!"
         )
 
     # ── 7. Greetings / Default Warm Response ──────────────────────────────────
+    if is_tanglish:
+        return (
+            f"Vanakkam bro! Naan unga friendly KR Poultry Farm AI assistant!\n\n"
+            f"Inniku namma farm-la {data['today_eggs']:,} eggs ({data['today_trays']} trays), {data['today_hens']:,} active hens record aagirukku bro. "
+            "Enna kelvi venumnaalum kkelunga bro, naan instant-aa graph-oda solren!"
+        )
     return (
         f"Hello and welcome! I am your friendly KR Poultry Farm assistant, always happy to help you!\n\n"
         f"Today, we have {data['today_eggs']:,} verified eggs in {data['today_trays']} trays, {data['today_hens']:,} active hens tracked, and all our security evidence is verified and safe!\n\n"
@@ -396,7 +565,8 @@ async def handle_farm_chat_query(
     db: Session,
     message: str,
     image_bytes: Optional[bytes] = None,
-    mime_type: str = "image/jpeg"
+    mime_type: str = "image/jpeg",
+    language: str = "en"
 ) -> Dict[str, Any]:
     """
     Main entry point for AI Vision Chat.
@@ -404,10 +574,11 @@ async def handle_farm_chat_query(
     gracefully falls back to high-fidelity rule-based response on rate limit or missing key.
     """
     farm_data = get_live_farm_data(db)
-    system_prompt = build_system_context_prompt(farm_data)
+    system_prompt = build_system_context_prompt(farm_data, language=language)
 
     reply_text: Optional[str] = None
     structured_analysis = None
+    chart_data = build_chart_data_for_query(message, farm_data)
 
     # Try OpenAI Vision first if key exists
     try:
@@ -460,23 +631,33 @@ async def handle_farm_chat_query(
                 trays = structured_analysis.get('tray_count', 0)
                 eggs = structured_analysis.get('egg_count', 0)
                 hens = structured_analysis.get('hen_count', 0)
-                img_reply = (
-                    f"I just scanned the image you shared! Here is what I detected:\n"
-                    f"• Egg Trays: {trays} tray{'s' if trays != 1 else ''}\n"
-                    f"• Eggs: {eggs:,} egg{'s' if eggs != 1 else ''}\n"
-                )
-                if hens > 0:
-                    img_reply += f"• Hens: {hens} bird{'s' if hens != 1 else ''}\n"
+                if language == "tanglish":
+                    img_reply = (
+                        f"Neenga send panna image-ai scan pannen bro! Itho detections:\n"
+                        f"• Egg Trays: {trays} tray\n"
+                        f"• Eggs: {eggs:,} eggs\n"
+                    )
+                    if hens > 0:
+                        img_reply += f"• Hens: {hens} birds\n"
+                else:
+                    img_reply = (
+                        f"I just scanned the image you shared! Here is what I detected:\n"
+                        f"• Egg Trays: {trays} tray{'s' if trays != 1 else ''}\n"
+                        f"• Eggs: {eggs:,} egg{'s' if eggs != 1 else ''}\n"
+                    )
+                    if hens > 0:
+                        img_reply += f"• Hens: {hens} bird{'s' if hens != 1 else ''}\n"
                 img_reply += "\n"
-                data_reply = rule_based_fallback_chat(message, farm_data)
+                data_reply = rule_based_fallback_chat(message, farm_data, language=language)
                 reply_text = img_reply + data_reply
             except Exception as e:
                 logger.error("Local YOLO chat fallback error: %s", e)
-                reply_text = rule_based_fallback_chat(message, farm_data)
+                reply_text = rule_based_fallback_chat(message, farm_data, language=language)
         else:
-            reply_text = rule_based_fallback_chat(message, farm_data)
+            reply_text = rule_based_fallback_chat(message, farm_data, language=language)
 
     return {
         "reply": reply_text,
-        "analysis": structured_analysis
+        "analysis": structured_analysis,
+        "chart_data": chart_data
     }

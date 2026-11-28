@@ -604,6 +604,7 @@ async def analyze_dual_egg_images(
 async def chat_analyze(
     message: str = Form(..., description="User's question or instruction"),
     image: UploadFile = File(None, description="Optional image attachment (jpg, jpeg, png, webp)"),
+    language: str = Form("en", description="Response language: 'en' for English or 'tanglish' for Tanglish"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -655,19 +656,22 @@ async def chat_analyze(
             db=db,
             message=message,
             image_bytes=image_bytes,
-            mime_type=mime_type
+            mime_type=mime_type,
+            language=language
         )
     except Exception as exc:
         logger.error("Chat analyze error: %s", exc, exc_info=True)
         try:
-            from app.ai.farm_chat_service import get_live_farm_data, rule_based_fallback_chat
+            from app.ai.farm_chat_service import get_live_farm_data, rule_based_fallback_chat, build_chart_data_for_query
             farm_data = get_live_farm_data(db)
-            fallback_reply = rule_based_fallback_chat(message, farm_data)
-            result = {"reply": fallback_reply, "analysis": None}
+            fallback_reply = rule_based_fallback_chat(message, farm_data, language=language)
+            fallback_chart = build_chart_data_for_query(message, farm_data)
+            result = {"reply": fallback_reply, "analysis": None, "chart_data": fallback_chart}
         except Exception:
             result = {
                 "reply": "Vanakkam bro! Farm data load panna mudila, konjam neram கழிச்சு try pannunga bro.",
-                "analysis": None
+                "analysis": None,
+                "chart_data": None
             }
 
     # ── Automatically save conversation to AIChatHistory ───────────────────
@@ -676,9 +680,13 @@ async def chat_analyze(
         import uuid
         from app.database.models import AIChatHistory
         structured_json = None
-        if result.get("analysis"):
+        if result.get("analysis") or result.get("chart_data"):
             try:
-                structured_json = json.dumps(result["analysis"])
+                combined_meta = {
+                    "analysis": result.get("analysis"),
+                    "chart_data": result.get("chart_data")
+                }
+                structured_json = json.dumps(combined_meta)
             except Exception:
                 pass
         
@@ -701,6 +709,7 @@ async def chat_analyze(
     return ChatAnalyzeResponse(
         reply=result["reply"],
         analysis=result.get("analysis"),
+        chart_data=result.get("chart_data"),
     )
 
 @router.post("/thermal-analyze", tags=["Thermal Analysis"])
