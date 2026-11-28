@@ -1441,7 +1441,7 @@ export default function HenCombTrackingPage() {
   }
 
   return (
-    <div style={{ position: 'relative', minHeight: '100vh', width: '100%', margin: '-28px', padding: '28px 20px' }}>
+    <div className="hen-page-root">
       {/* ─── Real Commercial Poultry Farm Background Video (Live White Hens Moving in Shed) ─── */}
       <div
         style={{
@@ -1491,9 +1491,10 @@ export default function HenCombTrackingPage() {
       </div>
 
       {/* ─── Main Content Container (Glassmorphic Dashboard on top of Real White Hen Video) ─── */}
-      <div style={{ position: 'relative', zIndex: 1, maxWidth: 1400, margin: '0 auto' }}>
+      <div className="hen-main-container" style={{ position: 'relative', zIndex: 1, width: '100%', maxWidth: 1400, margin: '0 auto', boxSizing: 'border-box' }}>
         <div style={{ textAlign: 'center', marginBottom: 24 }}>
           <div
+            className="hen-hero-badge"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -1845,7 +1846,8 @@ export default function HenCombTrackingPage() {
           gap: 16,
           width: '100%',
           maxWidth: 1050,
-          margin: '0 auto 28px'
+          margin: '0 auto 28px',
+          boxSizing: 'border-box'
         }}
       >
         {/* Card 1: Today's Total Hens */}
@@ -1980,12 +1982,12 @@ export default function HenCombTrackingPage() {
 
       {/* ─── 1. Main 4-Option Stream Selection View ─── */}
       {!streamMode ? (
-        <div className="card" style={{ padding: '40px 20px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+        <div className="card" style={{ padding: '40px 20px', display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', boxSizing: 'border-box' }}>
           <h3 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: 30, color: 'var(--text-primary, #1e293b)' }}>
             Select Stream Source
           </h3>
 
-          <div className="hen-stream-source-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 24, width: '100%', maxWidth: 1050 }}>
+          <div className="hen-stream-source-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 24, width: '100%', maxWidth: 1050, margin: '0 auto', boxSizing: 'border-box' }}>
             {/* Card 1: Farm Hen Video Demo */}
             <div
               id="card-farm-hen-demo"
@@ -2090,9 +2092,9 @@ export default function HenCombTrackingPage() {
         </div>
       ) : (
         /* ─── 2. Stream Player View with Side-by-Side Live Dashboard ─── */
-        <div className="hen-stream-layout" style={{ display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'flex-start' }}>
+        <div className="hen-stream-layout" style={{ display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'flex-start', width: '100%', boxSizing: 'border-box' }}>
           {/* Left Column: Video Viewport */}
-          <div className="card hen-video-card" style={{ flex: '1 1 540px', minWidth: 320, padding: '24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="card hen-video-card" style={{ flex: '1 1 540px', minWidth: 320, padding: '24px', display: 'flex', flexDirection: 'column', gap: 16, boxSizing: 'border-box' }}>
             <div className="hen-video-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div style={{ width: 14, height: 14, borderRadius: '50%', background: '#ef4444', animation: 'live-pulse 1.2s infinite' }} />
@@ -2223,7 +2225,7 @@ export default function HenCombTrackingPage() {
           </div>
 
           {/* Right Column: Live Count Dashboard */}
-          <div className="card hen-dashboard-card" style={{ flex: '1 1 320px', minWidth: 280, padding: '24px', display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <div className="card hen-dashboard-card" style={{ flex: '1 1 320px', minWidth: 280, padding: '24px', display: 'flex', flexDirection: 'column', gap: 20, boxSizing: 'border-box' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, borderBottom: '1px solid var(--border-subtle, rgba(255,255,255,0.1))', paddingBottom: 14 }}>
               <Activity size={22} color="#10b981" />
               <h3 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
@@ -2400,7 +2402,7 @@ export default function HenCombTrackingPage() {
 
       {/* ─── Hen Count Session Records History Section ─── */}
       <div
-        className="card"
+        className="card hen-history-card"
         style={{
           marginTop: 36,
           width: '100%',
@@ -2410,7 +2412,8 @@ export default function HenCombTrackingPage() {
           borderRadius: 16,
           border: '1px solid #e2e8f0',
           background: '#ffffff',
-          boxShadow: '0 4px 20px -2px rgba(0, 0, 0, 0.05)'
+          boxShadow: '0 4px 20px -2px rgba(0, 0, 0, 0.05)',
+          boxSizing: 'border-box'
         }}
       >
         {/* Card Header */}
@@ -2592,160 +2595,253 @@ export default function HenCombTrackingPage() {
             </div>
           </div>
         ) : (
-          <div style={{ overflowX: 'auto', background: '#ffffff' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
-              <thead>
-                <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0' }}>
-                  <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    Date & Time
-                  </th>
-                  <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    Video Source
-                  </th>
-                  <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    Duration
-                  </th>
-                  <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    Total Hens
-                  </th>
-                  <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    Visible Heads
-                  </th>
-                  <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    Notes
-                  </th>
-                  <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'center' }}>
-                    Action
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {savedSessions.map((session, idx) => (
-                  <tr
-                    key={session.id}
-                    className="history-row"
-                    style={{
-                      borderBottom: idx === savedSessions.length - 1 ? 'none' : '1px solid #f1f5f9',
-                      background: '#ffffff',
-                      transition: 'background 0.15s'
-                    }}
-                  >
-                    <td style={{ padding: '16px 20px', whiteSpace: 'nowrap' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: '#0f172a' }}>
-                        <Calendar size={15} color="#059669" />
-                        <span>{new Date(session.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>
-                      </div>
-                      <div style={{ fontSize: '0.78rem', color: '#64748b', marginLeft: 23, marginTop: 2 }}>
-                        {new Date(session.created_at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                      </div>
-                    </td>
+          <>
+            {/* Desktop Table View */}
+            <div className="desktop-only-table" style={{ overflowX: 'auto', background: '#ffffff' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
+                <thead>
+                  <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0' }}>
+                    <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      Date & Time
+                    </th>
+                    <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      Video Source
+                    </th>
+                    <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      Duration
+                    </th>
+                    <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      Total Hens
+                    </th>
+                    <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      Visible Heads
+                    </th>
+                    <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      Notes
+                    </th>
+                    <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'center' }}>
+                      Action
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {savedSessions.map((session, idx) => (
+                    <tr
+                      key={session.id}
+                      className="history-row"
+                      style={{
+                        borderBottom: idx === savedSessions.length - 1 ? 'none' : '1px solid #f1f5f9',
+                        background: '#ffffff',
+                        transition: 'background 0.15s'
+                      }}
+                    >
+                      <td style={{ padding: '16px 20px', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: '#0f172a' }}>
+                          <Calendar size={15} color="#059669" />
+                          <span>{new Date(session.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                        </div>
+                        <div style={{ fontSize: '0.78rem', color: '#64748b', marginLeft: 23, marginTop: 2 }}>
+                          {new Date(session.created_at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                        </div>
+                      </td>
 
-                    <td style={{ padding: '16px 20px' }}>
-                      <span
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          fontSize: '0.78rem',
-                          fontWeight: 700,
-                          padding: '4px 12px',
-                          borderRadius: 20,
-                          background: session.source_type === 'LIVE_CAMERA' ? '#fee2e2' : (session.source_type === 'DEMO_VIDEO' ? '#f3e8ff' : '#e0f2fe'),
-                          color: session.source_type === 'LIVE_CAMERA' ? '#991b1b' : (session.source_type === 'DEMO_VIDEO' ? '#6b21a8' : '#0369a1'),
-                          border: `1px solid ${session.source_type === 'LIVE_CAMERA' ? '#fca5a5' : (session.source_type === 'DEMO_VIDEO' ? '#d8b4fe' : '#7dd3fc')}`
-                        }}
-                      >
-                        {session.source_type === 'LIVE_CAMERA' ? '🔴 Live Stream' : (session.source_type === 'DEMO_VIDEO' ? '🎬 Demo Video' : '☁️ Uploaded Video')}
-                      </span>
-                      {session.video_filename && (
-                        <div
-                          title={session.video_filename}
+                      <td style={{ padding: '16px 20px' }}>
+                        <span
                           style={{
-                            fontSize: '0.8rem',
-                            color: '#334155',
-                            marginTop: 6,
-                            maxWidth: 240,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                            fontFamily: 'monospace',
-                            fontWeight: 600
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            fontSize: '0.78rem',
+                            fontWeight: 700,
+                            padding: '4px 12px',
+                            borderRadius: 20,
+                            background: session.source_type === 'LIVE_CAMERA' ? '#fee2e2' : (session.source_type === 'DEMO_VIDEO' ? '#f3e8ff' : '#e0f2fe'),
+                            color: session.source_type === 'LIVE_CAMERA' ? '#991b1b' : (session.source_type === 'DEMO_VIDEO' ? '#6b21a8' : '#0369a1'),
+                            border: `1px solid ${session.source_type === 'LIVE_CAMERA' ? '#fca5a5' : (session.source_type === 'DEMO_VIDEO' ? '#d8b4fe' : '#7dd3fc')}`
                           }}
                         >
-                          {session.video_filename}
+                          {session.source_type === 'LIVE_CAMERA' ? '🔴 Live Stream' : (session.source_type === 'DEMO_VIDEO' ? '🎬 Demo Video' : '☁️ Uploaded Video')}
+                        </span>
+                        {session.video_filename && (
+                          <div
+                            title={session.video_filename}
+                            style={{
+                              fontSize: '0.8rem',
+                              color: '#334155',
+                              marginTop: 6,
+                              maxWidth: 240,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              fontFamily: 'monospace',
+                              fontWeight: 600
+                            }}
+                          >
+                            {session.video_filename}
+                          </div>
+                        )}
+                      </td>
+
+                      <td style={{ padding: '16px 20px', whiteSpace: 'nowrap' }}>
+                        <div
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            padding: '4px 10px',
+                            borderRadius: 8,
+                            background: '#fef3c7',
+                            border: '1px solid #fde68a',
+                            color: '#78350f',
+                            fontSize: '0.82rem',
+                            fontWeight: 700
+                          }}
+                        >
+                          <Clock size={14} color="#b45309" />
+                          <span>{session.video_duration > 0 ? `${session.video_duration.toFixed(1)}s` : 'Continuous Feed'}</span>
                         </div>
-                      )}
-                    </td>
+                      </td>
 
-                    <td style={{ padding: '16px 20px', whiteSpace: 'nowrap' }}>
-                      <div
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          padding: '4px 10px',
-                          borderRadius: 8,
-                          background: '#fef3c7',
-                          border: '1px solid #fde68a',
-                          color: '#78350f',
-                          fontSize: '0.82rem',
-                          fontWeight: 700
-                        }}
-                      >
-                        <Clock size={14} color="#b45309" />
-                        <span>{session.video_duration > 0 ? `${session.video_duration.toFixed(1)}s` : 'Continuous Feed'}</span>
+                      <td style={{ padding: '16px 20px' }}>
+                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+                          <span style={{ fontSize: '1.45rem', fontWeight: 800, color: '#047857', letterSpacing: '-0.02em', lineHeight: 1 }}>
+                            {session.total_count}
+                          </span>
+                          <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#065f46' }}>hens</span>
+                        </div>
+                      </td>
+
+                      <td style={{ padding: '16px 20px' }}>
+                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+                          <span style={{ fontSize: '1.25rem', fontWeight: 800, color: '#1d4ed8', lineHeight: 1 }}>
+                            {session.visible_count}
+                          </span>
+                          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#1e40af' }}>in frame</span>
+                        </div>
+                      </td>
+
+                      <td style={{ padding: '16px 20px', color: '#334155', fontSize: '0.85rem', maxWidth: 180, fontWeight: 500 }}>
+                        {session.notes || <span style={{ color: '#cbd5e1' }}>—</span>}
+                      </td>
+
+                      <td style={{ padding: '16px 20px', textAlign: 'center' }}>
+                        <button
+                          type="button"
+                          onClick={() => deleteSessionRecord(session.id)}
+                          title="Delete Session Record"
+                          className="btn-delete-record"
+                          style={{
+                            background: '#fef2f2',
+                            border: '1px solid #fecaca',
+                            color: '#ef4444',
+                            padding: '7px 11px',
+                            borderRadius: 8,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            transition: 'all 0.15s'
+                          }}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Card List View */}
+            <div className="mobile-card-list" style={{ padding: '12px 14px', background: '#f8fafc' }}>
+              {savedSessions.map((session) => (
+                <div
+                  key={session.id}
+                  className="card"
+                  style={{
+                    padding: '14px 16px',
+                    borderRadius: 14,
+                    background: '#ffffff',
+                    border: '1px solid #e2e8f0',
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, color: '#0f172a', fontSize: '0.88rem' }}>
+                      <Calendar size={14} color="#059669" />
+                      <span>{new Date(session.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                      <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 500 }}>
+                        {new Date(session.created_at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
+                    <span
+                      style={{
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        padding: '2px 8px',
+                        borderRadius: 12,
+                        background: session.source_type === 'LIVE_CAMERA' ? '#fee2e2' : (session.source_type === 'DEMO_VIDEO' ? '#f3e8ff' : '#e0f2fe'),
+                        color: session.source_type === 'LIVE_CAMERA' ? '#991b1b' : (session.source_type === 'DEMO_VIDEO' ? '#6b21a8' : '#0369a1'),
+                        border: `1px solid ${session.source_type === 'LIVE_CAMERA' ? '#fca5a5' : (session.source_type === 'DEMO_VIDEO' ? '#d8b4fe' : '#7dd3fc')}`
+                      }}
+                    >
+                      {session.source_type === 'LIVE_CAMERA' ? '🔴 Live' : (session.source_type === 'DEMO_VIDEO' ? '🎬 Demo' : '☁️ Upload')}
+                    </span>
+                  </div>
+
+                  {session.video_filename && (
+                    <div style={{ fontSize: '0.75rem', color: '#334155', fontFamily: 'monospace', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {session.video_filename}
+                    </div>
+                  )}
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, background: '#f8fafc', padding: '10px 12px', borderRadius: 10 }}>
+                    <div>
+                      <div style={{ fontSize: '0.68rem', color: '#64748b', textTransform: 'uppercase', fontWeight: 700 }}>Total Hens</div>
+                      <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#047857', lineHeight: 1, marginTop: 2 }}>
+                        {session.total_count}
                       </div>
-                    </td>
-
-                    <td style={{ padding: '16px 20px' }}>
-                      <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-                        <span style={{ fontSize: '1.45rem', fontWeight: 800, color: '#047857', letterSpacing: '-0.02em', lineHeight: 1 }}>
-                          {session.total_count}
-                        </span>
-                        <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#065f46' }}>hens</span>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.68rem', color: '#64748b', textTransform: 'uppercase', fontWeight: 700 }}>In Frame</div>
+                      <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#1d4ed8', lineHeight: 1, marginTop: 2 }}>
+                        {session.visible_count}
                       </div>
-                    </td>
+                    </div>
+                  </div>
 
-                    <td style={{ padding: '16px 20px' }}>
-                      <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-                        <span style={{ fontSize: '1.25rem', fontWeight: 800, color: '#1d4ed8', lineHeight: 1 }}>
-                          {session.visible_count}
-                        </span>
-                        <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#1e40af' }}>in frame</span>
-                      </div>
-                    </td>
-
-                    <td style={{ padding: '16px 20px', color: '#334155', fontSize: '0.85rem', maxWidth: 180, fontWeight: 500 }}>
-                      {session.notes || <span style={{ color: '#cbd5e1' }}>—</span>}
-                    </td>
-
-                    <td style={{ padding: '16px 20px', textAlign: 'center' }}>
-                      <button
-                        type="button"
-                        onClick={() => deleteSessionRecord(session.id)}
-                        title="Delete Session Record"
-                        className="btn-delete-record"
-                        style={{
-                          background: '#fef2f2',
-                          border: '1px solid #fecaca',
-                          color: '#ef4444',
-                          padding: '7px 11px',
-                          borderRadius: 8,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          transition: 'all 0.15s'
-                        }}
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4 }}>
+                    <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                      {session.notes || (session.video_duration > 0 ? `${session.video_duration.toFixed(1)}s video` : 'Continuous feed')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => deleteSessionRecord(session.id)}
+                      className="btn-delete-record"
+                      style={{
+                        background: '#fef2f2',
+                        border: '1px solid #fecaca',
+                        color: '#ef4444',
+                        padding: '5px 10px',
+                        borderRadius: 8,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        fontSize: '0.75rem',
+                        fontWeight: 600,
+                      }}
+                    >
+                      <Trash2 size={13} /> Delete
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
         )}
       </div>
 
