@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Camera, Upload, RefreshCw, FileVideo, Maximize2, Minimize2, X, Video, Scan, CheckCircle2, Activity, Settings, Wifi, WifiOff, History, Trash2, Calendar, Clock, Film, Layers, Sparkles } from 'lucide-react'
-import { getTrackerBaseUrl, getApiBaseUrl, setCustomBackendUrl } from '../utils/apiUrl'
+import { getTrackerBaseUrl, getApiBaseUrl, setCustomBackendUrl, getBackendDisplayName } from '../utils/apiUrl'
 
 export default function HenCombTrackingPage() {
   const { t } = useTranslation()
@@ -437,14 +437,13 @@ export default function HenCombTrackingPage() {
     } catch (_) {}
   }
 
-  const startCloudUpload = (file: File) => {
+  const startCloudUpload = async (file: File) => {
     setShowUploadChoiceModal(false)
     setErrorMsg(null)
-    setCurrentSessionSource('UPLOADED_VIDEO')
-    setCurrentVideoFilename(file.name)
-    setIsStreamLoading(false)
-    setUploadProgress(null)
-    setUploadStatusText(null)
+    setIsStreamLoading(true)
+    setActiveLoadingCard('upload')
+    setUploadProgress(0)
+    setUploadStatusText('Uploading video to AI server...')
     setStreamError(false)
 
     // Reset counts on backend so new video starts fresh from 0
@@ -455,20 +454,73 @@ export default function HenCombTrackingPage() {
     setTotalCount(0)
     setVisibleCount(0)
 
-    const cleanName = file.name.replace(/[^a-zA-Z0-9_.-]/g, '_') || 'video.mp4'
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+      formData.append('video', file)
 
-    // DIRECTLY TO DETECTION: Zero loading, zero delay, stream plays immediately!
-    setStreamMode('video')
-    setStreamUrl(`${activeBackendUrl}/stream_video/${encodeURIComponent(cleanName)}?t=${Date.now()}`)
+      const uploadData = await new Promise<{ success: boolean; filename: string }>((resolve, reject) => {
+        const xhr = new XMLHttpRequest()
+        xhrRef.current = xhr
 
-    // Silent background upload without any user loading screen
-    const formData = new FormData()
-    formData.append('file', file)
-    formData.append('video', file)
-    fetch(`${activeBackendUrl}/upload`, {
-      method: 'POST',
-      body: formData
-    }).catch(() => {})
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable) {
+            const pct = Math.round((ev.loaded / ev.total) * 100)
+            setUploadProgress(pct)
+            setUploadStatusText(`Uploading video... ${pct}%`)
+          }
+        }
+
+        xhr.onload = () => {
+          xhrRef.current = null
+          if (xhr.status >= 200 && xhr.status < 300) {
+            try {
+              const res = JSON.parse(xhr.responseText)
+              resolve(res)
+            } catch (err) {
+              reject(new Error('Invalid response from server'))
+            }
+          } else {
+            reject(new Error(`Upload failed with status ${xhr.status}`))
+          }
+        }
+
+        xhr.onerror = () => {
+          xhrRef.current = null
+          reject(new Error('Network error during video upload'))
+        }
+
+        xhr.open('POST', `${activeBackendUrl}/upload`, true)
+        xhr.send(formData)
+      })
+
+      const targetFilename = uploadData?.filename || file.name.replace(/[^a-zA-Z0-9_.-]/g, '_') || 'video.mp4'
+
+      setUploadStatusText('Initializing AI Comb Detection...')
+      setUploadProgress(100)
+
+      setCurrentSessionSource('UPLOADED_VIDEO')
+      setCurrentVideoFilename(targetFilename)
+
+      // Start the server-rendered OpenCV stream (with top-left HUD banner and green boxes!)
+      setStreamMode('video')
+      setStreamUrl(`${activeBackendUrl}/stream_video/${encodeURIComponent(targetFilename)}?t=${Date.now()}`)
+
+      // Reset loading overlay once stream connects
+      setTimeout(() => {
+        setIsStreamLoading(false)
+        setActiveLoadingCard(null)
+        setUploadProgress(null)
+        setUploadStatusText(null)
+      }, 800)
+    } catch (err: any) {
+      console.error('Video upload error:', err)
+      setIsStreamLoading(false)
+      setActiveLoadingCard(null)
+      setUploadProgress(null)
+      setUploadStatusText(null)
+      setErrorMsg(err.message || 'Failed to upload video to backend')
+    }
   }
 
   const cancelUpload = () => {
@@ -1526,10 +1578,13 @@ export default function HenCombTrackingPage() {
         </div>
 
       {/* Backend Status & Configuration Bar */}
-      <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 24, gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: 24, gap: 8 }}>
         <button
           type="button"
-          onClick={() => setShowBackendModal(true)}
+          onClick={() => {
+            setCustomBackendInput(localStorage.getItem('giotag_backend_url') || getApiBaseUrl())
+            setShowBackendModal(true)
+          }}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -1568,13 +1623,19 @@ export default function HenCombTrackingPage() {
           )}
           <span>
             {backendPingStatus === 'online'
-              ? `Backend Connected (${getApiBaseUrl() || 'Localhost'})`
+              ? `Backend Connected (${getBackendDisplayName()})`
               : backendPingStatus === 'sleeping'
-              ? 'Render Backend Waking Up (~30s)... Click to test'
-              : `Backend: ${getApiBaseUrl() || 'Localhost'} (Click to configure)`}
+              ? 'Backend Waking Up... Click to test'
+              : `Backend: ${getBackendDisplayName()} (Click to configure)`}
           </span>
           <Settings size={13} style={{ marginLeft: 4, opacity: 0.8 }} />
         </button>
+
+        {saveSuccessMsg && (
+          <div style={{ fontSize: '0.82rem', color: '#10b981', fontWeight: 600, background: 'rgba(16,185,129,0.1)', padding: '4px 14px', borderRadius: 12, border: '1px solid rgba(16,185,129,0.3)' }}>
+            {saveSuccessMsg}
+          </div>
+        )}
       </div>
 
       {/* Backend Settings Modal */}
@@ -1601,7 +1662,7 @@ export default function HenCombTrackingPage() {
             </div>
 
             <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary, #94a3b8)', marginBottom: 16, lineHeight: 1.5 }}>
-              Enter your active Render Backend Web Service URL so uploads and AI streams work without "Failed to fetch" errors. On localhost, leave this empty.
+              Configure your active Railway or cloud backend URL so AI video uploads and live streams run seamlessly. For localhost, leave this empty.
             </p>
 
             <div style={{ marginBottom: 16 }}>
@@ -1669,7 +1730,7 @@ export default function HenCombTrackingPage() {
                 </button>
               </div>
               <span style={{ fontSize: '0.78rem', color: '#94a3b8', marginTop: 6, display: 'block' }}>
-                Current Active: {getApiBaseUrl() || 'Localhost (proxied through port 5173)'}
+                Current Active: {getBackendDisplayName()} {getApiBaseUrl() ? `(${getApiBaseUrl()})` : '(Localhost proxy)'}
               </span>
             </div>
 
@@ -1697,6 +1758,8 @@ export default function HenCombTrackingPage() {
                   setBackendUrl(getTrackerBaseUrl())
                   checkBackendHealth(customBackendInput)
                   setShowBackendModal(false)
+                  setSaveSuccessMsg(`Backend updated to ${getBackendDisplayName()}`)
+                  setTimeout(() => setSaveSuccessMsg(null), 3500)
                 }}
                 style={{
                   padding: '8px 20px',
@@ -2202,7 +2265,12 @@ export default function HenCombTrackingPage() {
                     key={streamUrl || 'active-hen-stream'}
                     src={streamUrl || `${getTrackerBaseUrl()}/stream_video/DJI_20260911155924_0026_S.MP4?t=${Date.now()}`}
                     style={{ maxWidth: '100%', maxHeight: '75vh', objectFit: 'contain' }}
-                    alt=""
+                    alt="AI Comb Tracking Stream"
+                    onLoad={() => {
+                      setIsStreamLoading(false)
+                      setActiveLoadingCard(null)
+                      setUploadProgress(null)
+                    }}
                     onError={() => {
                       setTimeout(() => {
                         const base = (streamUrl || `${getTrackerBaseUrl()}/stream_video/DJI_20260911155924_0026_S.MP4`).split('?')[0]
@@ -2210,6 +2278,29 @@ export default function HenCombTrackingPage() {
                       }, 1000)
                     }}
                   />
+                  {isStreamLoading && (
+                    <div style={{
+                      position: 'absolute',
+                      inset: 0,
+                      background: 'rgba(10, 15, 29, 0.82)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 12,
+                      zIndex: 10
+                    }}>
+                      <RefreshCw size={36} className="animate-spin" color="#10b981" />
+                      <div style={{ color: '#10b981', fontWeight: 700, fontSize: '0.98rem' }}>
+                        {uploadStatusText || 'Connecting to AI Video Stream...'}
+                      </div>
+                      {uploadProgress !== null && (
+                        <div style={{ width: 220, height: 6, background: 'rgba(255,255,255,0.15)', borderRadius: 4, overflow: 'hidden' }}>
+                          <div style={{ width: `${uploadProgress}%`, height: '100%', background: '#10b981', transition: 'width 0.2s ease' }} />
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

@@ -193,21 +193,23 @@ def _sync_generate_frames(video_source, ref_settings=None):
     else:
         actual_source = str(video_source)
         if not os.path.exists(actual_source):
-            fallback_demos = [
-                os.path.abspath(os.path.join(os.path.dirname(__file__), "sample_videos", "DJI_20260911155924_0026_S.MP4")),
-                os.path.abspath(os.path.join(os.getcwd(), "backend", "sample_videos", "DJI_20260911155924_0026_S.MP4")),
-                os.path.abspath(os.path.join(os.getcwd(), "sample_videos", "DJI_20260911155924_0026_S.MP4")),
-                os.path.abspath(os.path.join(os.path.dirname(__file__), "backend", "sample_videos", "DJI_20260911155924_0026_S.MP4")),
-                os.path.abspath(os.path.join(os.path.dirname(__file__), "backend", "demo_hen_video.mp4")),
-                os.path.abspath(os.path.join(os.path.dirname(__file__), "demo_hen_video.mp4")),
-                os.path.abspath(os.path.join(os.getcwd(), "backend", "demo_hen_video.mp4")),
-                os.path.abspath(os.path.join(os.getcwd(), "demo_hen_video.mp4")),
-                os.path.abspath(os.path.join(os.path.dirname(__file__), "reference_video.mp4")),
-                os.path.abspath(os.path.join(os.getcwd(), "reference_video.mp4")),
-            ]
-            demo = next((p for p in fallback_demos if os.path.exists(p)), None)
-            if demo:
-                actual_source = demo
+            is_demo = any(k in actual_source.lower() for k in ["dji", "demo", "sample", "default"])
+            if is_demo:
+                fallback_demos = [
+                    os.path.abspath(os.path.join(os.path.dirname(__file__), "sample_videos", "DJI_20260911155924_0026_S.MP4")),
+                    os.path.abspath(os.path.join(os.getcwd(), "backend", "sample_videos", "DJI_20260911155924_0026_S.MP4")),
+                    os.path.abspath(os.path.join(os.getcwd(), "sample_videos", "DJI_20260911155924_0026_S.MP4")),
+                    os.path.abspath(os.path.join(os.path.dirname(__file__), "backend", "sample_videos", "DJI_20260911155924_0026_S.MP4")),
+                    os.path.abspath(os.path.join(os.path.dirname(__file__), "backend", "demo_hen_video.mp4")),
+                    os.path.abspath(os.path.join(os.path.dirname(__file__), "demo_hen_video.mp4")),
+                    os.path.abspath(os.path.join(os.getcwd(), "backend", "demo_hen_video.mp4")),
+                    os.path.abspath(os.path.join(os.getcwd(), "demo_hen_video.mp4")),
+                    os.path.abspath(os.path.join(os.path.dirname(__file__), "reference_video.mp4")),
+                    os.path.abspath(os.path.join(os.getcwd(), "reference_video.mp4")),
+                ]
+                demo = next((p for p in fallback_demos if os.path.exists(p)), None)
+                if demo:
+                    actual_source = demo
 
         cap = cv2.VideoCapture(actual_source)
 

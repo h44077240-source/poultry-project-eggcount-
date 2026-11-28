@@ -28,21 +28,38 @@ export function sanitizeBackendUrl(url: string | null | undefined): string {
   return clean.replace(/\/+$/, '')
 }
 
-export function getApiBaseUrl(): string {
-  // 1. Smart Cloud Auto-Resolution for Railway & Render (Host check takes priority on Railway)
-  if (typeof window !== 'undefined') {
-    const host = window.location.hostname
-    // If running directly on Railway, use same-origin relative URLs
-    if (host.includes('.up.railway.app')) {
-      return ''
-    }
+export function getBackendDisplayName(): string {
+  if (typeof window === 'undefined') return 'Localhost'
+  const custom = localStorage.getItem('giotag_backend_url') || localStorage.getItem('API_URL')
+  if (custom && custom.trim()) {
+    const s = sanitizeBackendUrl(custom)
+    if (s.includes('localhost') || s.includes('127.0.0.1')) return '🏠 Localhost'
+    if (s.includes('railway.app')) return '☁️ Railway Cloud'
+    if (s.includes('onrender.com')) return '☁️ Render Cloud'
+    return s
   }
+  const host = window.location.hostname
+  if (host.includes('.up.railway.app')) {
+    return '☁️ Railway Cloud'
+  }
+  if (host.includes('.onrender.com')) {
+    return '☁️ Render Cloud'
+  }
+  if (host === 'localhost' || host === '127.0.0.1') {
+    return '🏠 Localhost'
+  }
+  return host || '🏠 Localhost'
+}
 
-  // 2. User manual override (stored in localStorage via UI settings)
+export function getApiBaseUrl(): string {
+  // 1. User manual override (stored in localStorage via UI settings)
   if (typeof window !== 'undefined') {
     const custom = localStorage.getItem('giotag_backend_url') || localStorage.getItem('API_URL')
     if (custom && custom.trim()) {
       const sanitized = sanitizeBackendUrl(custom)
+      if (sanitized === 'localhost' || sanitized === 'http://localhost' || sanitized === 'http://127.0.0.1') {
+        return ''
+      }
       // On HTTPS, do not allow stale http://localhost or insecure URLs
       if (window.location.protocol === 'https:' && sanitized.startsWith('http://')) {
         // ignore insecure override on HTTPS production
@@ -52,15 +69,19 @@ export function getApiBaseUrl(): string {
     }
   }
 
-  // 3. Vite Build-time Environment Variable (if populated during deploy)
+  // 2. Vite Build-time Environment Variable (if populated during deploy)
   const envUrl = (import.meta.env.VITE_API_URL || '').trim()
   if (envUrl) {
     return sanitizeBackendUrl(envUrl)
   }
 
-  // 4. Smart Cloud Auto-Resolution for Render & Static Hosts
+  // 3. Smart Cloud Auto-Resolution for Railway & Render
   if (typeof window !== 'undefined') {
     const host = window.location.hostname
+    // If running directly on Railway, use window.location.origin
+    if (host.includes('.up.railway.app')) {
+      return window.location.origin
+    }
     if (host.includes('.onrender.com')) {
       if (host.includes('-frontend.')) {
         return `https://${host.replace('-frontend.', '-backend.')}`
@@ -75,7 +96,7 @@ export function getApiBaseUrl(): string {
     }
   }
 
-  // 5. Localhost / same-origin fallback
+  // 4. Localhost / same-origin fallback
   return ''
 }
 
@@ -92,8 +113,10 @@ export function setCustomBackendUrl(url: string | null): void {
     const clean = sanitizeBackendUrl(url)
     if (clean) {
       localStorage.setItem('giotag_backend_url', clean)
+      localStorage.setItem('API_URL', clean)
     } else {
       localStorage.removeItem('giotag_backend_url')
+      localStorage.removeItem('API_URL')
     }
   }
 }
