@@ -50,7 +50,13 @@
     "passwordLabel": "Password",
     "signInBtn": "Sign In to Dashboard",
     "authenticating": "Authenticating...",
-    "demoAccounts": "DEMO ACCOUNTS"
+    "demoAccounts": "DEMO ACCOUNTS",
+    "heroTitle": "Smart Poultry Management System",
+    "heroSubtitle": "Advanced AI-powered egg counting and monitoring platform for modern poultry farms.",
+    "eggCountFeat": "Automated Egg Counting",
+    "eggCountFeatSub": "AI-powered real-time detection",
+    "analyticsFeat": "Analytics & Reports",
+    "analyticsFeatSub": "Track production efficiency easily"
   },
   "dashboard": {
     "title": "Executive Overview",

@@ -13,6 +13,11 @@ export default defineConfig(({ mode }) => {
     react(),
     VitePWA({
         registerType: 'autoUpdate',
+        workbox: {
+          clientsClaim: true,
+          skipWaiting: true,
+          cleanupOutdatedCaches: true,
+        },
         includeAssets: ['favicon.svg', 'kr-logo.png', 'bg-image.png'],
         manifest: {
           name: 'GioTag Egg Counter',

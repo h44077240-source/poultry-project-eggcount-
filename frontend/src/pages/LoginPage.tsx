@@ -3,7 +3,7 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import krLogo from '../kr-logo.png'
 import toast from 'react-hot-toast'
-import { Eye, EyeOff, Lock, Mail, Map, Shield, Zap } from 'lucide-react'
+import { Eye, EyeOff, Lock, Mail, Map, Shield, Zap, Globe } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 export default function LoginPage() {
@@ -14,7 +14,7 @@ export default function LoginPage() {
   const [showPass, setShowPass] = useState(false)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
 
   if (!loading && isAuthenticated) return <Navigate to="/" replace />
 
@@ -99,26 +99,25 @@ export default function LoginPage() {
             <span>KR Group POULTRY</span>
           </div>
           <h1 className="auth-hero-title">
-            Smart Poultry <br />
-            <span className="text-gradient">Management System</span>
+            {t('login.heroTitle')}
           </h1>
           <p className="auth-hero-subtitle">
-            Advanced AI-powered egg counting and monitoring platform for modern poultry farms.
+            {t('login.heroSubtitle')}
           </p>
           
           <div className="auth-features">
             <div className="feature-item">
               <div className="feature-icon"><Map /></div>
               <div>
-                <h4>Automated Egg Counting</h4>
-                <p>AI-powered real-time detection</p>
+                <h4>{t('login.eggCountFeat')}</h4>
+                <p>{t('login.eggCountFeatSub')}</p>
               </div>
             </div>
             <div className="feature-item">
               <div className="feature-icon"><Zap /></div>
               <div>
-                <h4>Analytics & Reports</h4>
-                <p>Track production efficiency easily</p>
+                <h4>{t('login.analyticsFeat')}</h4>
+                <p>{t('login.analyticsFeatSub')}</p>
               </div>
             </div>
           </div>
@@ -128,6 +127,35 @@ export default function LoginPage() {
       {/* Right side: Login Form */}
       <div className="auth-content">
         <div className="auth-card">
+          {/* Top-Right Language Toggle Switcher */}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+            <button
+              type="button"
+              onClick={() => {
+                const nextLang = i18n.language?.startsWith('ta') ? 'en' : 'ta'
+                i18n.changeLanguage(nextLang)
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '5px 12px',
+                borderRadius: 20,
+                background: i18n.language?.startsWith('ta') ? 'rgba(245, 158, 11, 0.16)' : 'rgba(59, 130, 246, 0.16)',
+                border: i18n.language?.startsWith('ta') ? '1px solid rgba(245, 158, 11, 0.4)' : '1px solid rgba(59, 130, 246, 0.4)',
+                color: i18n.language?.startsWith('ta') ? '#f59e0b' : '#3b82f6',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                transition: 'all 0.2s ease',
+              }}
+              title="Switch Language / மொழி மாற்றவும்"
+            >
+              <Globe size={14} />
+              <span>{i18n.language?.startsWith('ta') ? '🇮🇳 தமிழ்' : '🇬🇧 English'}</span>
+            </button>
+          </div>
+
           <div className="auth-header">
             <h2>{t('login.welcome')}</h2>
             <p>{t('login.subtitle')}</p>

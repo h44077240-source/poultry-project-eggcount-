@@ -50,7 +50,13 @@
     "passwordLabel": "கடவுச்சொல்",
     "signInBtn": "டாஷ்போர்டில் உள்நுழைக",
     "authenticating": "சரிபார்க்கிறது...",
-    "demoAccounts": "டெமோ கணக்குகள்"
+    "demoAccounts": "டெமோ கணக்குகள்",
+    "heroTitle": "நவீன கோழிப்பண்ணை மேலாண்மை அமைப்பு",
+    "heroSubtitle": "மேம்பட்ட ஏஐ முட்டை எண்ணிக்கை மற்றும் பண்ணை கண்காணிப்பு தளம்.",
+    "eggCountFeat": "தானியங்கி முட்டை எண்ணிக்கை",
+    "eggCountFeatSub": "ஏஐ நிகழ்நேர முட்டை கண்டுபிடிப்பு",
+    "analyticsFeat": "பகுப்பாய்வு மற்றும் அறிக்கைகள்",
+    "analyticsFeatSub": "உற்பத்தி திறனை எளிதாக கண்காணிக்கவும்"
   },
   "dashboard": {
     "title": "நிர்வாக மேலோட்டம் (Executive Overview)",

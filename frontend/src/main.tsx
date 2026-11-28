@@ -7,9 +7,19 @@ import './index.css'
 import './i18n'
 import { registerSW } from 'virtual:pwa-register'
 
-// Register Progressive Web App Service Worker
+// Register Progressive Web App Service Worker with auto-update
 if ('serviceWorker' in navigator) {
-  registerSW({ immediate: true })
+  const updateSW = registerSW({
+    immediate: true,
+    onNeedRefresh() {
+      updateSW(true)
+    },
+    onRegisteredSW(_swScriptUrl, registration) {
+      if (registration) {
+        registration.update()
+      }
+    }
+  })
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

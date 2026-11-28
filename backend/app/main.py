@@ -229,7 +229,7 @@ if static_dir and (static_dir / "index.html").exists():
     if (static_dir / "assets").exists():
         app.mount("/assets", StaticFiles(directory=str(static_dir / "assets")), name="static_assets")
 
-    @app.get("/{full_path:path}", include_in_schema=False)
+    @app.api_route("/{full_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     async def serve_spa_frontend(request: Request, full_path: str):
         # Allow API routes, docs, and uploads to pass through
         if (full_path.startswith("api/") or 
