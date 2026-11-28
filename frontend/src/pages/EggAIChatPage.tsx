@@ -683,9 +683,9 @@ export default function EggAIChatPage() {
   }
 
   return (
-    <div className="page-container page-with-bg" style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 80px)', position: 'relative' }}>
+    <div className="page-container page-with-bg ai-vision-chat-layout">
       {/* ─── Header ──────────────────────────────────────────────────── */}
-      <header className="page-header" style={{ flexShrink: 0 }}>
+      <header className="page-header ai-chat-header" style={{ flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
           <div className="page-icon-wrapper" style={{ background: 'var(--brand-500)' }}>
             <Bot size={20} color="white" />
@@ -698,7 +698,7 @@ export default function EggAIChatPage() {
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <div className="ai-chat-header-actions" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           {/* Language Switcher Pill: English / Tanglish */}
           <div
             style={{
@@ -1183,6 +1183,7 @@ export default function EggAIChatPage() {
       >
         {/* Quick prompt suggestions */}
         <div
+          className="ai-chat-suggestions"
           style={{
             display: 'flex',
             gap: 8,
@@ -1274,7 +1275,7 @@ export default function EggAIChatPage() {
         )}
 
         {/* Textbox + action buttons */}
-        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+        <div className="ai-chat-input-bar" style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
           {/* File attach button */}
           <button
             type="button"

@@ -40,7 +40,7 @@ export default function DevicesPage() {
       </div>
 
       <div className="filters-bar">
-        <select className="form-select" style={{ width:180 }}
+        <select className="form-select device-status-select"
           value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}>
           <option value="">All Statuses</option>
           <option value="PENDING">Pending</option>

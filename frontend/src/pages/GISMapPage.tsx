@@ -150,7 +150,7 @@ export default function GISMapPage() {
       <div className="responsive-grid-map">
         <div>
           {/* Layer Toggle */}
-          <div style={{ display:'flex', gap:8, marginBottom:8 }}>
+          <div className="gis-map-toolbar" style={{ display:'flex', gap:8, marginBottom:8 }}>
             <button
               className={"btn btn-sm " + (mapMode === 'satellite' ? 'btn-primary' : 'btn-secondary')}
               onClick={() => setMapMode('satellite')}
@@ -164,6 +164,7 @@ export default function GISMapPage() {
           <div style={{ position:'relative' }}>
             <div
               ref={mapDivRef}
+              className="gis-map-canvas"
               style={{
                 height: 580,
                 borderRadius: 'var(--radius-lg)',

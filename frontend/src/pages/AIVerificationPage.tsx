@@ -47,7 +47,7 @@ export default function AIVerificationPage() {
         </div>
       </div>
 
-      <div className="card" style={{ marginBottom:20, background:'rgba(99,102,241,0.08)', borderColor:'rgba(99,102,241,0.2)' }}>
+      <div className="card info-callout-card" style={{ marginBottom:20, background:'rgba(99,102,241,0.08)', borderColor:'rgba(99,102,241,0.2)' }}>
         <div style={{ display:'flex', gap:12, alignItems:'flex-start' }}>
           <span style={{ fontSize:24 }}>🤖</span>
           <div>

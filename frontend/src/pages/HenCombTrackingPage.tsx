@@ -1516,10 +1516,10 @@ export default function HenCombTrackingPage() {
             <span>Commercial Poultry Farm • Live White Hen Video Feed</span>
           </div>
 
-          <h2 style={{ fontSize: '2.5rem', fontWeight: 900, marginBottom: 8, color: '#0f172a', letterSpacing: '-0.025em', textShadow: '0 2px 10px rgba(255, 255, 255, 0.85)' }}>
+          <h2 className="hen-hero-title" style={{ fontSize: '2.5rem', fontWeight: 900, marginBottom: 8, color: '#0f172a', letterSpacing: '-0.025em', textShadow: '0 2px 10px rgba(255, 255, 255, 0.85)' }}>
             {t('henTracking.title', 'Hens Counting')}
           </h2>
-          <p style={{ color: '#334155', fontSize: '1.05rem', maxWidth: 660, margin: '0 auto', fontWeight: 600, textShadow: '0 1px 4px rgba(255, 255, 255, 0.9)' }}>
+          <p className="hen-hero-subtitle" style={{ color: '#334155', fontSize: '1.05rem', maxWidth: 660, margin: '0 auto', fontWeight: 600, textShadow: '0 1px 4px rgba(255, 255, 255, 0.9)' }}>
             {t('henTracking.subtitle', 'Real-time poultry farm vision AI tracking & automatic counting')}
           </p>
         </div>
@@ -1985,7 +1985,7 @@ export default function HenCombTrackingPage() {
             Select Stream Source
           </h3>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 24, width: '100%', maxWidth: 1050 }}>
+          <div className="hen-stream-source-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 24, width: '100%', maxWidth: 1050 }}>
             {/* Card 1: Farm Hen Video Demo */}
             <div
               id="card-farm-hen-demo"

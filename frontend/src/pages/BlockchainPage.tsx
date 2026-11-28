@@ -62,7 +62,7 @@ export default function BlockchainPage() {
         </div>
       </div>
 
-      <div className="card" style={{ marginBottom:20, background:'rgba(16,185,129,0.05)', borderColor:'rgba(16,185,129,0.2)' }}>
+      <div className="card info-callout-card" style={{ marginBottom:20, background:'rgba(16,185,129,0.05)', borderColor:'rgba(16,185,129,0.2)' }}>
         <div style={{ display:'flex', gap:12 }}>
           <Blocks size={24} color="#10b981" />
           <div>

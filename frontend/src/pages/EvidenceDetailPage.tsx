@@ -178,7 +178,7 @@ export default function EvidenceDetailPage() {
         )}
       </div>
 
-      <div style={{ display:'grid', gridTemplateColumns:'340px 1fr', gap:20 }}>
+      <div className="detail-layout-grid" style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(300px, 1fr))', gap:20 }}>
         {/* Image Preview */}
         <div>
           <div className="card" style={{ padding:0, overflow:'hidden' }}>

@@ -88,7 +88,7 @@ export default function EvidencePage() {
           />
         </div>
         {!isRestrictedRole && (
-          <select className="form-select" style={{ width:180 }}
+          <select className="form-select evidence-status-select"
             value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}>
             {STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.value === '' ? t('evidence.allStatuses', o.label) : o.label}</option>)}
           </select>
