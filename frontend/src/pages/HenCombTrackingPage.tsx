@@ -537,14 +537,12 @@ export default function HenCombTrackingPage() {
       // Start MJPEG stream strictly for the newly uploaded file (never the default demo)
       setStreamUrl(`${activeBackendUrl}/stream_video/${encodeURIComponent(finalFilename)}?t=${Date.now()}`)
 
-      // Clear loading overlay once stream connects (onLoad also clears this immediately)
+      // Clear upload progress immediately so UI transitions to stream
       setTimeout(() => {
-        setIsStreamLoading(false)
         setActiveLoadingCard(null)
         setUploadProgress(null)
-        setUploadStatusText(null)
         if (fileInputRef.current) fileInputRef.current.value = ''
-      }, 1500)
+      }, 500)
     } catch (err: any) {
       console.error('Video upload error:', err)
       setIsStreamLoading(false)
@@ -2496,7 +2494,7 @@ export default function HenCombTrackingPage() {
                       <div style={{
                         position: 'absolute',
                         inset: 0,
-                        background: 'rgba(10, 15, 29, 0.82)',
+                        background: '#0a0f1d',
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'center',

@@ -372,63 +372,71 @@ def _sync_generate_frames(video_source, ref_settings=None):
 
             candidates = []
             for b, conf in zip(bx_list, cf_list):
-                bx1, by1, bw, bh = float(b[0]), float(b[1]), float(b[2]), float(b[3])
-                if bw < 5 or bh < 5:
+                try:
+                    bx1, by1, bw, bh = float(b[0]), float(b[1]), float(b[2]), float(b[3])
+                    if bw < 5 or bh < 5:
+                        continue
+
+                    aspect = bw / float(bh)
+                    if aspect < 0.15 or aspect > 4.5:
+                        continue
+
+                    orig_x1 = max(0, min(in_w - 1, int(bx1)))
+                    orig_y1 = max(0, min(in_h - 1, int(by1)))
+                    orig_x2 = max(0, min(in_w - 1, int(bx1 + bw)))
+                    orig_y2 = max(0, min(in_h - 1, int(by1 + bh)))
+
+                    crop = comb_mask[orig_y1:orig_y2, orig_x1:orig_x2]
+                    comb_px = np.count_nonzero(crop)
+
+                    # Color verification: MUST contain genuine red comb pixels or high confidence AI detection. Rejects non-comb regions
+                    if comb_px < 2 and conf < 0.20:
+                        continue
+
+                    ys, xs = np.where(crop)
+                    bw_det = bw * scale_x_det
+                    bh_det = bh * scale_y_det
+
+                    if len(ys) >= 3 and len(xs) >= 3:
+                        sorted_ys = np.argsort(ys)
+                        top_n = max(1, min(len(ys), int(len(ys) * 0.45)))
+                        top_idx = sorted_ys[:top_n]
+
+                        comb_cx_orig = orig_x1 + float(np.median(xs[top_idx]))
+                        comb_cy_orig = orig_y1 + float(np.median(ys[top_idx]))
+
+                        cx = comb_cx_orig * scale_x_det
+                        cy = comb_cy_orig * scale_y_det
+
+                        comb_x_min = float(np.percentile(xs, 5))
+                        comb_x_max = float(np.percentile(xs, 95))
+                        comb_y_min = float(np.percentile(ys, 5))
+                        comb_y_max = float(np.percentile(ys, 95))
+
+                        comb_w_raw = (comb_x_max - comb_x_min) * scale_x_det
+                        comb_h_raw = (comb_y_max - comb_y_min) * scale_y_det
+
+                        w_final = max(14.0, min(max(comb_w_raw + 2.0, bw_det * 0.40), 28.0))
+                        h_final = max(13.0, min(max(comb_h_raw + 2.0, bh_det * 0.38), 26.0))
+                    else:
+                        # Robust fallback to AI box center & upper head crest (ensures detection ALWAYS works)
+                        cx = (bx1 + bw * 0.5) * scale_x_det
+                        cy = (by1 + bh * 0.32) * scale_y_det
+                        w_final = max(14.0, min(bw_det * 0.42, 28.0))
+                        h_final = max(13.0, min(bh_det * 0.38, 26.0))
+
+                    hw, hh = w_final / 2.0, h_final / 2.0
+
+                    if cy <= 2 or cy >= OUT_H - 2 or cx <= 2 or cx >= OUT_W - 2:
+                        continue
+
+                    candidates.append({
+                        "box": [cx - hw, cy - hh, cx + hw, cy + hh],
+                        "center": (cx, cy),
+                        "conf": conf
+                    })
+                except Exception:
                     continue
-
-                aspect = bw / float(bh)
-                if aspect < 0.15 or aspect > 4.5:
-                    continue
-
-                orig_x1 = max(0, min(in_w - 1, int(bx1)))
-                orig_y1 = max(0, min(in_h - 1, int(by1)))
-                orig_x2 = max(0, min(in_w - 1, int(bx1 + bw)))
-                orig_y2 = max(0, min(in_h - 1, int(by1 + bh)))
-
-                crop = comb_mask[orig_y1:orig_y2, orig_x1:orig_x2]
-                comb_px = np.count_nonzero(crop)
-
-                # Color verification: MUST contain genuine red comb pixels or high confidence AI detection. Rejects non-comb regions
-                if comb_px < 2 and conf < 0.20:
-                    continue
-
-                # Snug Comb Centroid Localization: Locates the red comb crest at the upper part of head
-                # Prevents bounding boxes from ever extending down into the chicken's body or chest feathers
-                ys, xs = np.where(crop)
-                sorted_ys = np.argsort(ys)
-                top_n = max(3, int(len(ys) * 0.45))
-                top_idx = sorted_ys[:top_n]
-
-                comb_cx_orig = orig_x1 + float(np.median(xs[top_idx]))
-                comb_cy_orig = orig_y1 + float(np.median(ys[top_idx]))
-
-                cx = comb_cx_orig * scale_x_det
-                cy = comb_cy_orig * scale_y_det
-
-                bw_det = bw * scale_x_det
-                bh_det = bh * scale_y_det
-                
-                # Snug Comb Localization: Strictly fitted to the hen's comb crest (14px to 28px)
-                comb_x_min = np.percentile(xs, 5)
-                comb_x_max = np.percentile(xs, 95)
-                comb_y_min = np.percentile(ys, 5)
-                comb_y_max = np.percentile(ys, 95)
-
-                comb_w_raw = (comb_x_max - comb_x_min) * scale_x_det
-                comb_h_raw = (comb_y_max - comb_y_min) * scale_y_det
-
-                w_final = max(14.0, min(max(comb_w_raw + 2.0, bw_det * 0.40), 28.0))
-                h_final = max(13.0, min(max(comb_h_raw + 2.0, bh_det * 0.38), 26.0))
-                hw, hh = w_final / 2.0, h_final / 2.0
-
-                if cy <= 2 or cy >= OUT_H - 2 or cx <= 2 or cx >= OUT_W - 2:
-                    continue
-
-                candidates.append({
-                    "box": [cx - hw, cy - hh, cx + hw, cy + hh],
-                    "center": (cx, cy),
-                    "conf": conf
-                })
 
             # Comb Deduplication: Merges overlapping proposals on the SAME comb while preserving distinct neighbor combs
             candidates.sort(key=lambda d: d["conf"], reverse=True)
@@ -636,17 +644,24 @@ def _sync_generate_frames(video_source, ref_settings=None):
                         is_recording_cache = False
                     except Exception as e:
                         print(f"[TRACKER Cache Save Note] {e}")
-                try:
-                    if 'frame_bytes' in locals() and frame_bytes:
-                        for _ in range(25):
-                            if active_stream_session_id != my_session_id:
-                                break
-                            time.sleep(0.1)
-                            yield (b'--frame\r\n'
-                                   b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
-                except Exception:
-                    pass
-                break
+
+                # Rewind video to beginning for seamless continuous looping!
+                # Keeps detections active and prevents stream disconnect/restart errors
+                cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                f_idx = 0
+                ret, frame = cap.read()
+                if not ret:
+                    try:
+                        if 'frame_bytes' in locals() and frame_bytes:
+                            for _ in range(25):
+                                if active_stream_session_id != my_session_id:
+                                    break
+                                time.sleep(0.1)
+                                yield (b'--frame\r\n'
+                                       b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
+                    except Exception:
+                        pass
+                    break
 
             f_idx += 1
             step_no += 1
