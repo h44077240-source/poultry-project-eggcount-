@@ -591,20 +591,19 @@ def _sync_generate_frames(video_source, ref_settings=None):
                     for d in init_dets
                 ]
         init_in_zone = [d for d in init_dets if is_in_zone(d["center"][0], d["center"][1])]
-        if OUT_W < OUT_H:
-            init_in_zone.sort(key=lambda d: -d["center"][1])
-        else:
-            # Clean Tier-based Sequential Ordering (Line 1: Top Tier, Line 2: Bottom Tier)
-            # Within each line, combs are numbered strictly Left-to-Right without zig-zagging
-            tier_split = OUT_H * 0.42
-            top_tier = sorted([d for d in init_in_zone if d["center"][1] < tier_split], key=lambda d: d["center"][0])
-            bot_tier = sorted([d for d in init_in_zone if d["center"][1] >= tier_split], key=lambda d: d["center"][0])
-            init_in_zone = top_tier + bot_tier
         # Strict anti-duplicate & anti-nested filter for initial hen seeding
         dedup_init = []
         for d in init_in_zone:
             if not any(check_comb_overlap(d["box"], ex["box"], d["center"], ex["center"]) for ex in dedup_init):
                 dedup_init.append(d)
+
+        # STRICT SEQUENTIAL ORDERING (Left-to-Right along the cage row):
+        # Combs are numbered strictly Left-to-Right without jumping or gaps (COMB #1, COMB #2, COMB #3...)
+        # For portrait video (vertical), numbered strictly Top-to-Bottom
+        if OUT_W < OUT_H:
+            dedup_init.sort(key=lambda d: d["center"][1])
+        else:
+            dedup_init.sort(key=lambda d: d["center"][0])
         init_in_zone = dedup_init
 
         for d in init_in_zone:
@@ -823,7 +822,15 @@ def _sync_generate_frames(video_source, ref_settings=None):
                 # Stage 2: Register New Hens entering the zone
                 # Anti-duplicate & Anti-reboxing: NEVER put duplicate boxes on a hen that was already detected!
                 updated_tentative = set()
-                for d_idx, d in enumerate(fresh):
+                # Process new detections in spatial order (Left-to-Right or Top-to-Bottom)
+                fresh_indices = list(range(len(fresh)))
+                if OUT_W < OUT_H:
+                    fresh_indices.sort(key=lambda idx: fresh[idx]["center"][1])
+                else:
+                    fresh_indices.sort(key=lambda idx: fresh[idx]["center"][0])
+
+                for d_idx in fresh_indices:
+                    d = fresh[d_idx]
                     if d_idx in matched_dets:
                         continue
                     dcx, dcy = d["center"]
