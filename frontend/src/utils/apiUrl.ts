@@ -2,11 +2,15 @@
  * Dynamic API and Backend URL Resolver for GioTag Dashboard.
  * 
  * Works seamlessly across:
- * 1. Localhost (empty string -> Vite dev proxy forwards /api to 127.0.0.1:8000)
- * 2. Mobile LAN / Hotspot testing (e.g. 192.168.x.x / 10.x.x.x)
- * 3. Render cloud hosting (automatically detects *.onrender.com backend,
- *    or uses VITE_API_URL, or user custom backend URL stored in localStorage).
+ * 1. Railway Cloud (https://poultry-project-eggcount-production.up.railway.app)
+ * 2. Localhost (empty string -> Vite dev proxy forwards /api to 127.0.0.1:8000)
+ * 3. Custom user-specified backend (LAN IP or domain)
  */
+
+export type BackendChoice = 'railway' | 'localhost' | 'custom'
+
+export const RAILWAY_BACKEND_URL = 'https://poultry-project-eggcount-production.up.railway.app'
+export const LOCALHOST_BACKEND_URL = 'http://localhost:8000'
 
 export function sanitizeBackendUrl(url: string | null | undefined): string {
   if (!url) return ''
@@ -28,75 +32,80 @@ export function sanitizeBackendUrl(url: string | null | undefined): string {
   return clean.replace(/\/+$/, '')
 }
 
-export function getBackendDisplayName(): string {
-  if (typeof window === 'undefined') return 'Localhost'
+export function getSelectedBackendChoice(): BackendChoice {
+  if (typeof window === 'undefined') return 'localhost'
+  const savedChoice = localStorage.getItem('giotag_backend_choice') as BackendChoice | null
+  if (savedChoice && (savedChoice === 'railway' || savedChoice === 'localhost' || savedChoice === 'custom')) {
+    return savedChoice
+  }
+
+  // Check if saved URL gives a clue
   const custom = localStorage.getItem('giotag_backend_url') || localStorage.getItem('API_URL')
   if (custom && custom.trim()) {
-    const s = sanitizeBackendUrl(custom)
-    if (s.includes('localhost') || s.includes('127.0.0.1')) return '🏠 Localhost'
-    if (s.includes('railway.app')) return '☁️ Railway Cloud'
-    if (s.includes('onrender.com')) return '☁️ Render Cloud'
-    return s
+    if (custom.includes('railway.app')) return 'railway'
+    if (custom === 'localhost' || custom.includes('localhost') || custom.includes('127.0.0.1')) return 'localhost'
+    return 'custom'
   }
-  const host = window.location.hostname
-  if (host.includes('.up.railway.app')) {
+
+  // Default based on current hostname
+  if (window.location.hostname.includes('.up.railway.app')) {
+    return 'railway'
+  }
+  return 'localhost'
+}
+
+export function saveBackendSelection(choice: BackendChoice, customUrl?: string): void {
+  if (typeof window === 'undefined') return
+
+  localStorage.setItem('giotag_backend_choice', choice)
+
+  if (choice === 'railway') {
+    localStorage.setItem('giotag_backend_url', RAILWAY_BACKEND_URL)
+    localStorage.setItem('API_URL', RAILWAY_BACKEND_URL)
+  } else if (choice === 'localhost') {
+    localStorage.setItem('giotag_backend_url', 'localhost')
+    localStorage.setItem('API_URL', 'localhost')
+  } else if (choice === 'custom' && customUrl) {
+    const clean = sanitizeBackendUrl(customUrl)
+    localStorage.setItem('giotag_backend_url', clean)
+    localStorage.setItem('API_URL', clean)
+  }
+}
+
+export function getBackendDisplayName(): string {
+  const choice = getSelectedBackendChoice()
+  if (choice === 'railway') {
     return '☁️ Railway Cloud'
   }
-  if (host.includes('.onrender.com')) {
-    return '☁️ Render Cloud'
-  }
-  if (host === 'localhost' || host === '127.0.0.1') {
+  if (choice === 'localhost') {
     return '🏠 Localhost'
   }
-  return host || '🏠 Localhost'
+  const custom = typeof window !== 'undefined' ? (localStorage.getItem('giotag_backend_url') || localStorage.getItem('API_URL')) : ''
+  return custom && custom !== 'localhost' ? sanitizeBackendUrl(custom) : '⚙️ Custom Server'
 }
 
 export function getApiBaseUrl(): string {
-  // 1. User manual override (stored in localStorage via UI settings)
-  if (typeof window !== 'undefined') {
-    const custom = localStorage.getItem('giotag_backend_url') || localStorage.getItem('API_URL')
-    if (custom && custom.trim()) {
-      const sanitized = sanitizeBackendUrl(custom)
-      if (sanitized === 'localhost' || sanitized === 'http://localhost' || sanitized === 'http://127.0.0.1') {
-        return ''
-      }
-      // On HTTPS, do not allow stale http://localhost or insecure URLs
-      if (window.location.protocol === 'https:' && sanitized.startsWith('http://')) {
-        // ignore insecure override on HTTPS production
-      } else {
-        return sanitized
-      }
-    }
-  }
+  const choice = getSelectedBackendChoice()
 
-  // 2. Vite Build-time Environment Variable (if populated during deploy)
-  const envUrl = (import.meta.env.VITE_API_URL || '').trim()
-  if (envUrl) {
-    return sanitizeBackendUrl(envUrl)
-  }
-
-  // 3. Smart Cloud Auto-Resolution for Railway & Render
-  if (typeof window !== 'undefined') {
-    const host = window.location.hostname
-    // If running directly on Railway, use window.location.origin
-    if (host.includes('.up.railway.app')) {
+  if (choice === 'railway') {
+    if (typeof window !== 'undefined' && window.location.hostname.includes('.up.railway.app')) {
       return window.location.origin
     }
-    if (host.includes('.onrender.com')) {
-      if (host.includes('-frontend.')) {
-        return `https://${host.replace('-frontend.', '-backend.')}`
-      }
-      if (host.includes('frontend.')) {
-        return `https://${host.replace('frontend.', 'backend.')}`
-      }
-      return 'https://giotag-backend.onrender.com'
-    }
-    if (host.includes('.vercel.app') || host.includes('.netlify.app')) {
-      return 'https://poultry-project-eggcount-production.up.railway.app'
+    return RAILWAY_BACKEND_URL
+  }
+
+  if (choice === 'localhost') {
+    return ''
+  }
+
+  // Custom choice
+  if (typeof window !== 'undefined') {
+    const custom = localStorage.getItem('giotag_backend_url') || localStorage.getItem('API_URL')
+    if (custom && custom.trim() && custom !== 'localhost') {
+      return sanitizeBackendUrl(custom)
     }
   }
 
-  // 4. Localhost / same-origin fallback
   return ''
 }
 
@@ -109,14 +118,11 @@ export function getTrackerBaseUrl(): string {
 }
 
 export function setCustomBackendUrl(url: string | null): void {
-  if (typeof window !== 'undefined') {
-    const clean = sanitizeBackendUrl(url)
-    if (clean) {
-      localStorage.setItem('giotag_backend_url', clean)
-      localStorage.setItem('API_URL', clean)
-    } else {
-      localStorage.removeItem('giotag_backend_url')
-      localStorage.removeItem('API_URL')
-    }
+  if (!url || url === 'localhost') {
+    saveBackendSelection('localhost')
+  } else if (url.includes('railway.app')) {
+    saveBackendSelection('railway')
+  } else {
+    saveBackendSelection('custom', url)
   }
 }

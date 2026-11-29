@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Camera, Upload, RefreshCw, FileVideo, Maximize2, Minimize2, X, Video, Scan, CheckCircle2, Activity, Settings, Wifi, WifiOff, History, Trash2, Calendar, Clock, Film, Layers, Sparkles } from 'lucide-react'
-import { getTrackerBaseUrl, getApiBaseUrl, setCustomBackendUrl, getBackendDisplayName } from '../utils/apiUrl'
+import { getTrackerBaseUrl, getApiBaseUrl, getBackendDisplayName, getSelectedBackendChoice, saveBackendSelection, BackendChoice, RAILWAY_BACKEND_URL, LOCALHOST_BACKEND_URL } from '../utils/apiUrl'
 
 export default function HenCombTrackingPage() {
   const { t } = useTranslation()
@@ -34,10 +34,14 @@ export default function HenCombTrackingPage() {
   const [currentVideoFilename, setCurrentVideoFilename] = useState<string | null>(null)
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null)
 
-  // Dynamic Backend State (works on Localhost & Render)
+  // Dynamic Backend State (works on Localhost & Railway)
+  const [selectedBackendChoice, setSelectedBackendChoice] = useState<BackendChoice>(() => getSelectedBackendChoice())
   const [backendUrl, setBackendUrl] = useState<string>(() => getTrackerBaseUrl())
   const [showBackendModal, setShowBackendModal] = useState(false)
-  const [customBackendInput, setCustomBackendInput] = useState<string>(() => getApiBaseUrl())
+  const [customBackendInput, setCustomBackendInput] = useState<string>(() => {
+    const saved = typeof window !== 'undefined' ? localStorage.getItem('giotag_backend_url') || '' : ''
+    return saved && !saved.includes('railway.app') && saved !== 'localhost' ? saved : ''
+  })
   const [backendPingStatus, setBackendPingStatus] = useState<'checking' | 'online' | 'sleeping' | 'offline' | null>(null)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -289,7 +293,7 @@ export default function HenCombTrackingPage() {
       } catch (e) {}
     }, 350)
     return () => clearInterval(interval)
-  }, [streamUrl, streamMode])
+  }, [streamUrl, streamMode, backendUrl])
 
   // Guaranteed camera and local video stream attacher: Ensures video plays and loop starts
   useEffect(() => {
@@ -1582,16 +1586,21 @@ export default function HenCombTrackingPage() {
         <button
           type="button"
           onClick={() => {
-            setCustomBackendInput(localStorage.getItem('giotag_backend_url') || getApiBaseUrl())
+            const currentChoice = getSelectedBackendChoice()
+            setSelectedBackendChoice(currentChoice)
+            const saved = typeof window !== 'undefined' ? localStorage.getItem('giotag_backend_url') || '' : ''
+            if (saved && !saved.includes('railway.app') && saved !== 'localhost') {
+              setCustomBackendInput(saved)
+            }
             setShowBackendModal(true)
           }}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
             gap: 8,
-            padding: '7px 16px',
+            padding: '8px 18px',
             borderRadius: 20,
-            fontSize: '0.85rem',
+            fontSize: '0.88rem',
             fontWeight: 600,
             background: backendPingStatus === 'online'
               ? 'rgba(34, 197, 94, 0.12)'
@@ -1611,29 +1620,31 @@ export default function HenCombTrackingPage() {
               ? '#eab308'
               : '#94a3b8',
             cursor: 'pointer',
-            transition: 'all 0.2s'
+            transition: 'all 0.2s',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.06)'
           }}
         >
           {backendPingStatus === 'online' ? (
-            <Wifi size={14} color="#22c55e" />
+            <Wifi size={15} color="#22c55e" />
           ) : backendPingStatus === 'sleeping' ? (
-            <RefreshCw size={14} className="animate-spin" color="#eab308" />
+            <RefreshCw size={15} className="animate-spin" color="#eab308" />
           ) : (
-            <WifiOff size={14} color="#ef4444" />
+            <WifiOff size={15} color="#ef4444" />
           )}
           <span>
             {backendPingStatus === 'online'
               ? `Backend Connected (${getBackendDisplayName()})`
               : backendPingStatus === 'sleeping'
               ? 'Backend Waking Up... Click to test'
-              : `Backend: ${getBackendDisplayName()} (Click to configure)`}
+              : `Backend: ${getBackendDisplayName()} (Click to switch)`}
           </span>
-          <Settings size={13} style={{ marginLeft: 4, opacity: 0.8 }} />
+          <Settings size={14} style={{ marginLeft: 4, opacity: 0.8 }} />
         </button>
 
         {saveSuccessMsg && (
-          <div style={{ fontSize: '0.82rem', color: '#10b981', fontWeight: 600, background: 'rgba(16,185,129,0.1)', padding: '4px 14px', borderRadius: 12, border: '1px solid rgba(16,185,129,0.3)' }}>
-            {saveSuccessMsg}
+          <div style={{ fontSize: '0.84rem', color: '#10b981', fontWeight: 700, background: 'rgba(16,185,129,0.12)', padding: '5px 16px', borderRadius: 14, border: '1px solid rgba(16,185,129,0.35)', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <CheckCircle2 size={15} color="#10b981" />
+            <span>{saveSuccessMsg}</span>
           </div>
         )}
       </div>
@@ -1643,135 +1654,255 @@ export default function HenCombTrackingPage() {
         <div style={{
           position: 'fixed',
           inset: 0,
-          background: 'rgba(0,0,0,0.75)',
+          background: 'rgba(0,0,0,0.8)',
+          backdropFilter: 'blur(5px)',
           zIndex: 99999,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          padding: 20
+          padding: 16
         }}>
-          <div className="card" style={{ maxWidth: 520, width: '100%', padding: 24, borderRadius: 16, border: '1px solid rgba(255,255,255,0.15)', background: 'var(--bg-card, #1e293b)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Settings size={20} color="#10b981" />
-                <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 700, color: 'var(--text-primary)' }}>Backend Connection Settings</h3>
+          <div className="card" style={{ maxWidth: 540, width: '100%', padding: '24px 22px', borderRadius: 20, border: '1px solid rgba(255,255,255,0.18)', background: 'var(--bg-card, #1e293b)', boxShadow: '0 20px 40px rgba(0,0,0,0.5)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <Settings size={22} color="#10b981" />
+                <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-primary)' }}>Select AI Backend Server</h3>
               </div>
-              <button type="button" onClick={() => setShowBackendModal(false)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}>
-                <X size={20} />
+              <button type="button" onClick={() => setShowBackendModal(false)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 4 }}>
+                <X size={22} />
               </button>
             </div>
 
-            <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary, #94a3b8)', marginBottom: 16, lineHeight: 1.5 }}>
-              Configure your active Railway or cloud backend URL so AI video uploads and live streams run seamlessly. For localhost, leave this empty.
+            <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary, #94a3b8)', marginBottom: 20, lineHeight: 1.5 }}>
+              Choose which server powers your AI Hen Comb detection & video processing. Select an option below and click <strong>Save & Apply Connection</strong>:
             </p>
 
-            <div style={{ marginBottom: 16 }}>
-              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: 6, color: 'var(--text-primary)' }}>
-                Backend Web Service URL:
-              </label>
-              <input
-                type="text"
-                value={customBackendInput}
-                onChange={e => setCustomBackendInput(e.target.value)}
-                placeholder="e.g. https://poultry-project-eggcount-production.up.railway.app"
+            {/* 3 Selectable Cards */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 20 }}>
+              
+              {/* Card 1: Railway Cloud */}
+              <div
+                onClick={() => setSelectedBackendChoice('railway')}
                 style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  borderRadius: 10,
-                  border: '1px solid var(--border-subtle, rgba(255,255,255,0.2))',
-                  background: 'rgba(0,0,0,0.25)',
-                  color: 'var(--text-primary, #fff)',
-                  fontSize: '0.9rem'
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 14,
+                  padding: '16px',
+                  borderRadius: 14,
+                  cursor: 'pointer',
+                  border: selectedBackendChoice === 'railway' ? '2.5px solid #10b981' : '1.5px solid rgba(255,255,255,0.12)',
+                  background: selectedBackendChoice === 'railway' ? 'rgba(16,185,129,0.12)' : 'rgba(255,255,255,0.03)',
+                  boxShadow: selectedBackendChoice === 'railway' ? '0 0 16px rgba(16,185,129,0.2)' : 'none',
+                  transition: 'all 0.2s ease'
                 }}
-              />
-              <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCustomBackendInput('')
-                    setCustomBackendUrl(null)
-                    setBackendUrl(getTrackerBaseUrl())
-                    checkBackendHealth('')
-                  }}
-                  style={{
-                    padding: '4px 12px',
-                    borderRadius: 6,
-                    fontSize: '0.78rem',
-                    fontWeight: 600,
-                    background: 'rgba(255,255,255,0.08)',
-                    border: '1px solid rgba(255,255,255,0.2)',
-                    color: '#94a3b8',
-                    cursor: 'pointer'
-                  }}
-                >
-                  🏠 Localhost Default
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const railwayUrl = 'https://poultry-project-eggcount-production.up.railway.app'
-                    setCustomBackendInput(railwayUrl)
-                    setCustomBackendUrl(railwayUrl)
-                    setBackendUrl(getTrackerBaseUrl())
-                    checkBackendHealth(railwayUrl)
-                  }}
-                  style={{
-                    padding: '4px 12px',
-                    borderRadius: 6,
-                    fontSize: '0.78rem',
-                    fontWeight: 600,
-                    background: 'rgba(16,185,129,0.15)',
-                    border: '1px solid rgba(16,185,129,0.4)',
-                    color: '#10b981',
-                    cursor: 'pointer'
-                  }}
-                >
-                  ☁️ Railway Cloud
-                </button>
+              >
+                <div style={{
+                  width: 22,
+                  height: 22,
+                  borderRadius: '50%',
+                  border: selectedBackendChoice === 'railway' ? '7px solid #10b981' : '2px solid #64748b',
+                  background: '#fff',
+                  flexShrink: 0,
+                  transition: 'all 0.2s'
+                }} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 800, fontSize: '1rem', color: selectedBackendChoice === 'railway' ? '#10b981' : 'var(--text-primary)' }}>
+                      ☁️ Railway Cloud Server
+                    </span>
+                    <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '2px 8px', borderRadius: 10, background: 'rgba(16,185,129,0.2)', color: '#10b981' }}>
+                      RECOMMENDED FOR MOBILE
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary, #94a3b8)', marginTop: 4, wordBreak: 'break-all' }}>
+                    {RAILWAY_BACKEND_URL}
+                  </div>
+                </div>
+                {selectedBackendChoice === 'railway' && (
+                  <CheckCircle2 size={22} color="#10b981" style={{ flexShrink: 0 }} />
+                )}
               </div>
-              <span style={{ fontSize: '0.78rem', color: '#94a3b8', marginTop: 6, display: 'block' }}>
-                Current Active: {getBackendDisplayName()} {getApiBaseUrl() ? `(${getApiBaseUrl()})` : '(Localhost proxy)'}
-              </span>
+
+              {/* Card 2: Localhost */}
+              <div
+                onClick={() => setSelectedBackendChoice('localhost')}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 14,
+                  padding: '16px',
+                  borderRadius: 14,
+                  cursor: 'pointer',
+                  border: selectedBackendChoice === 'localhost' ? '2.5px solid #10b981' : '1.5px solid rgba(255,255,255,0.12)',
+                  background: selectedBackendChoice === 'localhost' ? 'rgba(16,185,129,0.12)' : 'rgba(255,255,255,0.03)',
+                  boxShadow: selectedBackendChoice === 'localhost' ? '0 0 16px rgba(16,185,129,0.2)' : 'none',
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                <div style={{
+                  width: 22,
+                  height: 22,
+                  borderRadius: '50%',
+                  border: selectedBackendChoice === 'localhost' ? '7px solid #10b981' : '2px solid #64748b',
+                  background: '#fff',
+                  flexShrink: 0,
+                  transition: 'all 0.2s'
+                }} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 800, fontSize: '1rem', color: selectedBackendChoice === 'localhost' ? '#10b981' : 'var(--text-primary)' }}>
+                      🏠 Localhost (Port 8000)
+                    </span>
+                    <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '2px 8px', borderRadius: 10, background: 'rgba(59,130,246,0.18)', color: '#3b82f6' }}>
+                      LOCAL DEV SERVER
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary, #94a3b8)', marginTop: 4 }}>
+                    http://localhost:8000 (Python FastAPI + ONNX Runtime)
+                  </div>
+                </div>
+                {selectedBackendChoice === 'localhost' && (
+                  <CheckCircle2 size={22} color="#10b981" style={{ flexShrink: 0 }} />
+                )}
+              </div>
+
+              {/* Card 3: Custom Server */}
+              <div
+                onClick={() => setSelectedBackendChoice('custom')}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                  padding: '16px',
+                  borderRadius: 14,
+                  cursor: 'pointer',
+                  border: selectedBackendChoice === 'custom' ? '2.5px solid #10b981' : '1.5px solid rgba(255,255,255,0.12)',
+                  background: selectedBackendChoice === 'custom' ? 'rgba(16,185,129,0.12)' : 'rgba(255,255,255,0.03)',
+                  boxShadow: selectedBackendChoice === 'custom' ? '0 0 16px rgba(16,185,129,0.2)' : 'none',
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                  <div style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: '50%',
+                    border: selectedBackendChoice === 'custom' ? '7px solid #10b981' : '2px solid #64748b',
+                    background: '#fff',
+                    flexShrink: 0,
+                    transition: 'all 0.2s'
+                  }} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ fontWeight: 800, fontSize: '1rem', color: selectedBackendChoice === 'custom' ? '#10b981' : 'var(--text-primary)' }}>
+                      ⚙️ Custom Server URL
+                    </span>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary, #94a3b8)', marginTop: 2 }}>
+                      Local Wi-Fi IP (e.g. 192.168.1.100:8000) or other domain
+                    </div>
+                  </div>
+                  {selectedBackendChoice === 'custom' && (
+                    <CheckCircle2 size={22} color="#10b981" style={{ flexShrink: 0 }} />
+                  )}
+                </div>
+                <input
+                  type="text"
+                  value={customBackendInput}
+                  onFocus={() => setSelectedBackendChoice('custom')}
+                  onChange={e => {
+                    setCustomBackendInput(e.target.value)
+                    setSelectedBackendChoice('custom')
+                  }}
+                  placeholder="https://your-server.com or http://192.168.1.50:8000"
+                  style={{
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    padding: '10px 14px',
+                    borderRadius: 10,
+                    border: '1px solid var(--border-subtle, rgba(255,255,255,0.2))',
+                    background: 'rgba(0,0,0,0.35)',
+                    color: 'var(--text-primary, #fff)',
+                    fontSize: '0.88rem'
+                  }}
+                />
+              </div>
+
             </div>
 
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 12, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.1)' }}>
               <button
                 type="button"
-                onClick={() => checkBackendHealth(customBackendInput)}
+                onClick={() => {
+                  let testTarget = ''
+                  if (selectedBackendChoice === 'railway') testTarget = RAILWAY_BACKEND_URL
+                  else if (selectedBackendChoice === 'localhost') testTarget = ''
+                  else testTarget = customBackendInput
+                  checkBackendHealth(testTarget)
+                }}
                 style={{
-                  padding: '8px 16px',
-                  borderRadius: 8,
+                  padding: '9px 16px',
+                  borderRadius: 10,
                   border: '1px solid rgba(16,185,129,0.4)',
                   background: 'rgba(16,185,129,0.1)',
                   color: '#10b981',
                   fontWeight: 600,
-                  cursor: 'pointer'
+                  fontSize: '0.88rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6
                 }}
               >
-                {backendPingStatus === 'checking' ? 'Testing...' : 'Test Connection'}
+                {backendPingStatus === 'checking' ? (
+                  <>
+                    <RefreshCw size={14} className="animate-spin" />
+                    <span>Pinging...</span>
+                  </>
+                ) : (
+                  <>
+                    <Wifi size={14} />
+                    <span>Test Ping</span>
+                  </>
+                )}
               </button>
 
               <button
                 type="button"
                 onClick={() => {
-                  setCustomBackendUrl(customBackendInput)
-                  setBackendUrl(getTrackerBaseUrl())
-                  checkBackendHealth(customBackendInput)
+                  saveBackendSelection(selectedBackendChoice, customBackendInput)
+                  const newTrackerUrl = getTrackerBaseUrl()
+                  setBackendUrl(newTrackerUrl)
+                  checkBackendHealth()
+
+                  // Instantly switch live video stream to the newly selected backend
+                  const targetFilename = currentVideoFilename || 'DJI_20260911155924_0026_S.MP4'
+                  setStreamUrl(`${newTrackerUrl}/stream_video/${encodeURIComponent(targetFilename)}?t=${Date.now()}`)
+                  
+                  // Reset tracking state on new backend
+                  try {
+                    fetch(`${newTrackerUrl}/reset`, { method: 'POST' }).catch(() => {})
+                  } catch (_) {}
+
                   setShowBackendModal(false)
-                  setSaveSuccessMsg(`Backend updated to ${getBackendDisplayName()}`)
-                  setTimeout(() => setSaveSuccessMsg(null), 3500)
+                  setSaveSuccessMsg(`✅ Connected & Saved: ${getBackendDisplayName()}`)
+                  setTimeout(() => setSaveSuccessMsg(null), 4000)
                 }}
                 style={{
-                  padding: '8px 20px',
-                  borderRadius: 8,
+                  padding: '10px 22px',
+                  borderRadius: 10,
                   border: 'none',
-                  background: '#10b981',
+                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
                   color: '#fff',
                   fontWeight: 700,
-                  cursor: 'pointer'
+                  fontSize: '0.92rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  boxShadow: '0 4px 14px rgba(16,185,129,0.4)'
                 }}
               >
-                Save & Apply
+                <CheckCircle2 size={17} />
+                <span>Save & Apply Connection</span>
               </button>
             </div>
           </div>
