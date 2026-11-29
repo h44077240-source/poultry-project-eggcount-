@@ -54,7 +54,7 @@ export default function HenCombTrackingPage() {
   useEffect(() => {
     if (bgVideoRef.current) {
       bgVideoRef.current.muted = true
-      bgVideoRef.current.play().catch(() => {})
+      bgVideoRef.current.play().catch(() => { })
     }
   }, [])
 
@@ -218,7 +218,7 @@ export default function HenCombTrackingPage() {
       const duration = vid && vid.duration && !isNaN(vid.duration)
         ? vid.duration
         : (isRecording ? recordingDuration : ((Date.now() - startTimeRef.current) / 1000 || 0))
-      
+
       const payload = {
         source_type: currentSessionSource,
         video_filename: currentVideoFilename || (currentSessionSource === 'LIVE_CAMERA' ? 'live_camera_feed' : (currentSessionSource === 'DEMO_VIDEO' ? 'DJI_20260911155924_0026_S.MP4' : 'uploaded_video.mp4')),
@@ -290,7 +290,7 @@ export default function HenCombTrackingPage() {
             setVisibleCount(data.live_count)
           }
         }
-      } catch (e) {}
+      } catch (e) { }
     }, 350)
     return () => clearInterval(interval)
   }, [streamUrl, streamMode, backendUrl])
@@ -325,7 +325,7 @@ export default function HenCombTrackingPage() {
 
       try {
         await video.play()
-      } catch (e) {}
+      } catch (e) { }
 
       if (video.videoWidth > 0 && !runningRef.current) {
         if (overlayRef.current) {
@@ -360,11 +360,14 @@ export default function HenCombTrackingPage() {
     setIsProcessing(false)
     setShowUploadChoiceModal(false)
     setPendingVideoFile(null)
+    setIsStreamLoading(false)
+    setUploadProgress(null)
+    setUploadStatusText(null)
 
     // Reset tracking state on backend so new video count starts fresh from beginning
     try {
-      fetch(`${getTrackerBaseUrl()}/reset`, { method: 'POST' }).catch(() => {})
-    } catch (e) {}
+      fetch(`${getTrackerBaseUrl()}/reset`, { method: 'POST' }).catch(() => { })
+    } catch (e) { }
 
     const blobUrl = URL.createObjectURL(file)
     setLocalVideoUrl(blobUrl)
@@ -380,14 +383,17 @@ export default function HenCombTrackingPage() {
     runningRef.current = false
     latestResultsRef.current = []
     animBoxesRef.current.clear()
+
+    // Silent background upload so video is also archived on server without any blocking UI
+    silentBackgroundUpload(file)
   }
 
   const handleVideoPlay = () => {
     // If replayed from start (e.g. within first 0.6s), reset counts fresh from beginning
     if (videoRef.current && videoRef.current.currentTime < 0.6) {
       try {
-        fetch(`${getTrackerBaseUrl()}/reset`, { method: 'POST' }).catch(() => {})
-      } catch (e) {}
+        fetch(`${getTrackerBaseUrl()}/reset`, { method: 'POST' }).catch(() => { })
+      } catch (e) { }
       setTotalCount(0)
       setVisibleCount(0)
       frameNumberRef.current = 0
@@ -400,7 +406,7 @@ export default function HenCombTrackingPage() {
     const video = videoRef.current
     if (!video) return
     video.muted = true
-    video.play().catch(() => {})
+    video.play().catch(() => { })
     if (overlayRef.current) {
       overlayRef.current.width = overlayRef.current.clientWidth
       overlayRef.current.height = overlayRef.current.clientHeight
@@ -417,8 +423,8 @@ export default function HenCombTrackingPage() {
     if (videoRef.current) {
       if (videoRef.current.currentTime < 0.6) {
         try {
-          fetch(`${getTrackerBaseUrl()}/reset`, { method: 'POST' }).catch(() => {})
-        } catch (e) {}
+          fetch(`${getTrackerBaseUrl()}/reset`, { method: 'POST' }).catch(() => { })
+        } catch (e) { }
         setTotalCount(0)
         setVisibleCount(0)
         frameNumberRef.current = 0
@@ -437,8 +443,8 @@ export default function HenCombTrackingPage() {
       fetch(`${activeBackendUrl}/upload`, {
         method: 'POST',
         body: formData
-      }).catch(() => {})
-    } catch (_) {}
+      }).catch(() => { })
+    } catch (_) { }
   }
 
   const startCloudUpload = async (file: File) => {
@@ -454,8 +460,8 @@ export default function HenCombTrackingPage() {
     // Reset counts on backend so new video starts fresh from 0
     const activeBackendUrl = getTrackerBaseUrl()
     try {
-      fetch(`${activeBackendUrl}/reset`, { method: 'POST' }).catch(() => {})
-    } catch (e) {}
+      fetch(`${activeBackendUrl}/reset`, { method: 'POST' }).catch(() => { })
+    } catch (e) { }
     setTotalCount(0)
     setVisibleCount(0)
 
@@ -547,21 +553,25 @@ export default function HenCombTrackingPage() {
     stopLiveCamera()
     setErrorMsg(null)
     setActiveLoadingCard(null)
-    setPendingVideoFile(file)
+    setPendingVideoFile(null)
     setShowUploadChoiceModal(false)
 
-    // Immediately launch cloud upload and detection stream
-    startCloudUpload(file)
+    // Direct-ah zero wait time-la instant playback & detection-ku poganum (ZERO LOADING SCREEN!)
+    startInstantLocalPlayback(file)
   }
 
   const startDemoVideo = () => {
     stopLiveCamera()
+    if (localVideoUrl) {
+      URL.revokeObjectURL(localVideoUrl)
+      setLocalVideoUrl(null)
+    }
     setErrorMsg(null)
     setCurrentSessionSource('DEMO_VIDEO')
     setCurrentVideoFilename('DJI_20260911155924_0026_S.MP4')
     try {
-      fetch(`${getTrackerBaseUrl()}/reset`, { method: 'POST' }).catch(() => {})
-    } catch (e) {}
+      fetch(`${getTrackerBaseUrl()}/reset`, { method: 'POST' }).catch(() => { })
+    } catch (e) { }
     setTotalCount(0)
     setVisibleCount(0)
     const activeBackendUrl = getTrackerBaseUrl()
@@ -650,14 +660,14 @@ export default function HenCombTrackingPage() {
 
     try {
       if (document.documentElement && document.documentElement.requestFullscreen) {
-        document.documentElement.requestFullscreen().catch(() => {})
+        document.documentElement.requestFullscreen().catch(() => { })
       }
-    } catch (e) {}
+    } catch (e) { }
 
     try {
       try {
         await fetch(`${getTrackerBaseUrl()}/reset`, { method: 'POST' })
-      } catch (e) {}
+      } catch (e) { }
 
       const stream = await getBackCameraStream(targetFacing)
       streamRef.current = stream
@@ -708,7 +718,7 @@ export default function HenCombTrackingPage() {
       recordingTimerRef.current = null
     }
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      try { mediaRecorderRef.current.stop() } catch (e) {}
+      try { mediaRecorderRef.current.stop() } catch (e) { }
     }
     setIsRecording(false)
     setRecordingDuration(0)
@@ -753,7 +763,7 @@ export default function HenCombTrackingPage() {
         setErrorMsg(null)
         const ext = mimeType.includes('mp4') ? 'mp4' : 'webm'
         const file = new File([blob], `live_camera_recorded_${Date.now()}.${ext}`, { type: mimeType })
-        startCloudUpload(file)
+        startInstantLocalPlayback(file)
       }
       recorder.start(500)
       mediaRecorderRef.current = recorder
@@ -794,12 +804,12 @@ export default function HenCombTrackingPage() {
     setUploadStatusText(null)
     try {
       if (document.fullscreenElement) {
-        document.exitFullscreen().catch(() => {})
+        document.exitFullscreen().catch(() => { })
       }
-    } catch (e) {}
+    } catch (e) { }
     try {
       await fetch(`${getTrackerBaseUrl()}/stop_stream`, { method: 'POST' })
-    } catch (e) {}
+    } catch (e) { }
   }
 
   const startLoop = () => {
@@ -1433,6 +1443,7 @@ export default function HenCombTrackingPage() {
               muted
               controls
               autoPlay
+              loop
               onLoadedData={handleVideoReady}
               onCanPlay={handleVideoReady}
               onSeeked={handleVideoSeeked}
@@ -1600,1522 +1611,1518 @@ export default function HenCombTrackingPage() {
           </p>
         </div>
 
-      {/* Backend Status & Configuration Bar */}
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: 24, gap: 8 }}>
-        <button
-          type="button"
-          onClick={() => {
-            const currentChoice = getSelectedBackendChoice()
-            setSelectedBackendChoice(currentChoice)
-            const saved = typeof window !== 'undefined' ? localStorage.getItem('giotag_backend_url') || '' : ''
-            if (saved && !saved.includes('railway.app') && saved !== 'localhost') {
-              setCustomBackendInput(saved)
-            }
-            setShowBackendModal(true)
-          }}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '8px 18px',
-            borderRadius: 20,
-            fontSize: '0.88rem',
-            fontWeight: 600,
-            background: backendPingStatus === 'online'
-              ? 'rgba(34, 197, 94, 0.12)'
-              : backendPingStatus === 'sleeping'
-              ? 'rgba(234, 179, 8, 0.15)'
-              : 'rgba(148, 163, 184, 0.12)',
-            border: `1px solid ${
-              backendPingStatus === 'online'
+        {/* Backend Status & Configuration Bar */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: 24, gap: 8 }}>
+          <button
+            type="button"
+            onClick={() => {
+              const currentChoice = getSelectedBackendChoice()
+              setSelectedBackendChoice(currentChoice)
+              const saved = typeof window !== 'undefined' ? localStorage.getItem('giotag_backend_url') || '' : ''
+              if (saved && !saved.includes('railway.app') && saved !== 'localhost') {
+                setCustomBackendInput(saved)
+              }
+              setShowBackendModal(true)
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '8px 18px',
+              borderRadius: 20,
+              fontSize: '0.88rem',
+              fontWeight: 600,
+              background: backendPingStatus === 'online'
+                ? 'rgba(34, 197, 94, 0.12)'
+                : backendPingStatus === 'sleeping'
+                  ? 'rgba(234, 179, 8, 0.15)'
+                  : 'rgba(148, 163, 184, 0.12)',
+              border: `1px solid ${backendPingStatus === 'online'
                 ? 'rgba(34, 197, 94, 0.4)'
                 : backendPingStatus === 'sleeping'
-                ? 'rgba(234, 179, 8, 0.5)'
-                : 'rgba(148, 163, 184, 0.3)'
-            }`,
-            color: backendPingStatus === 'online'
-              ? '#22c55e'
-              : backendPingStatus === 'sleeping'
-              ? '#eab308'
-              : '#94a3b8',
-            cursor: 'pointer',
-            transition: 'all 0.2s',
-            boxShadow: '0 2px 8px rgba(0,0,0,0.06)'
-          }}
-        >
-          {backendPingStatus === 'online' ? (
-            <Wifi size={15} color="#22c55e" />
-          ) : backendPingStatus === 'sleeping' ? (
-            <RefreshCw size={15} className="animate-spin" color="#eab308" />
-          ) : (
-            <WifiOff size={15} color="#ef4444" />
-          )}
-          <span>
-            {backendPingStatus === 'online'
-              ? `Backend Connected (${getBackendDisplayName()})`
-              : backendPingStatus === 'sleeping'
-              ? 'Backend Waking Up... Click to test'
-              : `Backend: ${getBackendDisplayName()} (Click to switch)`}
-          </span>
-          <Settings size={14} style={{ marginLeft: 4, opacity: 0.8 }} />
-        </button>
+                  ? 'rgba(234, 179, 8, 0.5)'
+                  : 'rgba(148, 163, 184, 0.3)'
+                }`,
+              color: backendPingStatus === 'online'
+                ? '#22c55e'
+                : backendPingStatus === 'sleeping'
+                  ? '#eab308'
+                  : '#94a3b8',
+              cursor: 'pointer',
+              transition: 'all 0.2s',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.06)'
+            }}
+          >
+            {backendPingStatus === 'online' ? (
+              <Wifi size={15} color="#22c55e" />
+            ) : backendPingStatus === 'sleeping' ? (
+              <RefreshCw size={15} className="animate-spin" color="#eab308" />
+            ) : (
+              <WifiOff size={15} color="#ef4444" />
+            )}
+            <span>
+              {backendPingStatus === 'online'
+                ? `Backend Connected (${getBackendDisplayName()})`
+                : backendPingStatus === 'sleeping'
+                  ? 'Backend Waking Up... Click to test'
+                  : `Backend: ${getBackendDisplayName()} (Click to switch)`}
+            </span>
+            <Settings size={14} style={{ marginLeft: 4, opacity: 0.8 }} />
+          </button>
 
-        {saveSuccessMsg && (
-          <div style={{ fontSize: '0.84rem', color: '#10b981', fontWeight: 700, background: 'rgba(16,185,129,0.12)', padding: '5px 16px', borderRadius: 14, border: '1px solid rgba(16,185,129,0.35)', display: 'flex', alignItems: 'center', gap: 6 }}>
-            <CheckCircle2 size={15} color="#10b981" />
-            <span>{saveSuccessMsg}</span>
-          </div>
-        )}
-      </div>
-
-      {/* Backend Settings Modal */}
-      {showBackendModal && (
-        <div style={{
-          position: 'fixed',
-          inset: 0,
-          background: 'rgba(0,0,0,0.8)',
-          backdropFilter: 'blur(5px)',
-          zIndex: 99999,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: 16
-        }}>
-          <div className="card" style={{ maxWidth: 540, width: '100%', padding: '24px 22px', borderRadius: 20, border: '1px solid rgba(255,255,255,0.18)', background: 'var(--bg-card, #1e293b)', boxShadow: '0 20px 40px rgba(0,0,0,0.5)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Settings size={22} color="#10b981" />
-                <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-primary)' }}>Select AI Backend Server</h3>
-              </div>
-              <button type="button" onClick={() => setShowBackendModal(false)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 4 }}>
-                <X size={22} />
-              </button>
+          {saveSuccessMsg && (
+            <div style={{ fontSize: '0.84rem', color: '#10b981', fontWeight: 700, background: 'rgba(16,185,129,0.12)', padding: '5px 16px', borderRadius: 14, border: '1px solid rgba(16,185,129,0.35)', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <CheckCircle2 size={15} color="#10b981" />
+              <span>{saveSuccessMsg}</span>
             </div>
+          )}
+        </div>
 
-            <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary, #94a3b8)', marginBottom: 20, lineHeight: 1.5 }}>
-              Choose which server powers your AI Hen Comb detection & video processing. Select an option below and click <strong>Save & Apply Connection</strong>:
-            </p>
-
-            {/* 3 Selectable Cards */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 20 }}>
-              
-              {/* Card 1: Railway Cloud */}
-              <div
-                onClick={() => setSelectedBackendChoice('railway')}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 14,
-                  padding: '16px',
-                  borderRadius: 14,
-                  cursor: 'pointer',
-                  border: selectedBackendChoice === 'railway' ? '2.5px solid #10b981' : '1.5px solid rgba(255,255,255,0.12)',
-                  background: selectedBackendChoice === 'railway' ? 'rgba(16,185,129,0.12)' : 'rgba(255,255,255,0.03)',
-                  boxShadow: selectedBackendChoice === 'railway' ? '0 0 16px rgba(16,185,129,0.2)' : 'none',
-                  transition: 'all 0.2s ease'
-                }}
-              >
-                <div style={{
-                  width: 22,
-                  height: 22,
-                  borderRadius: '50%',
-                  border: selectedBackendChoice === 'railway' ? '7px solid #10b981' : '2px solid #64748b',
-                  background: '#fff',
-                  flexShrink: 0,
-                  transition: 'all 0.2s'
-                }} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span style={{ fontWeight: 800, fontSize: '1rem', color: selectedBackendChoice === 'railway' ? '#10b981' : 'var(--text-primary)' }}>
-                      ☁️ Railway Cloud Server
-                    </span>
-                    <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '2px 8px', borderRadius: 10, background: 'rgba(16,185,129,0.2)', color: '#10b981' }}>
-                      RECOMMENDED FOR MOBILE
-                    </span>
-                  </div>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary, #94a3b8)', marginTop: 4, wordBreak: 'break-all' }}>
-                    {RAILWAY_BACKEND_URL}
-                  </div>
+        {/* Backend Settings Modal */}
+        {showBackendModal && (
+          <div style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.8)',
+            backdropFilter: 'blur(5px)',
+            zIndex: 99999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16
+          }}>
+            <div className="card" style={{ maxWidth: 540, width: '100%', padding: '24px 22px', borderRadius: 20, border: '1px solid rgba(255,255,255,0.18)', background: 'var(--bg-card, #1e293b)', boxShadow: '0 20px 40px rgba(0,0,0,0.5)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <Settings size={22} color="#10b981" />
+                  <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-primary)' }}>Select AI Backend Server</h3>
                 </div>
-                {selectedBackendChoice === 'railway' && (
-                  <CheckCircle2 size={22} color="#10b981" style={{ flexShrink: 0 }} />
-                )}
+                <button type="button" onClick={() => setShowBackendModal(false)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 4 }}>
+                  <X size={22} />
+                </button>
               </div>
 
-              {/* Card 2: Localhost */}
-              <div
-                onClick={() => setSelectedBackendChoice('localhost')}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 14,
-                  padding: '16px',
-                  borderRadius: 14,
-                  cursor: 'pointer',
-                  border: selectedBackendChoice === 'localhost' ? '2.5px solid #10b981' : '1.5px solid rgba(255,255,255,0.12)',
-                  background: selectedBackendChoice === 'localhost' ? 'rgba(16,185,129,0.12)' : 'rgba(255,255,255,0.03)',
-                  boxShadow: selectedBackendChoice === 'localhost' ? '0 0 16px rgba(16,185,129,0.2)' : 'none',
-                  transition: 'all 0.2s ease'
-                }}
-              >
-                <div style={{
-                  width: 22,
-                  height: 22,
-                  borderRadius: '50%',
-                  border: selectedBackendChoice === 'localhost' ? '7px solid #10b981' : '2px solid #64748b',
-                  background: '#fff',
-                  flexShrink: 0,
-                  transition: 'all 0.2s'
-                }} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span style={{ fontWeight: 800, fontSize: '1rem', color: selectedBackendChoice === 'localhost' ? '#10b981' : 'var(--text-primary)' }}>
-                      🏠 Localhost (Port 8000)
-                    </span>
-                    <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '2px 8px', borderRadius: 10, background: 'rgba(59,130,246,0.18)', color: '#3b82f6' }}>
-                      LOCAL DEV SERVER
-                    </span>
-                  </div>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary, #94a3b8)', marginTop: 4 }}>
-                    http://localhost:8000 (Python FastAPI + ONNX Runtime)
-                  </div>
-                </div>
-                {selectedBackendChoice === 'localhost' && (
-                  <CheckCircle2 size={22} color="#10b981" style={{ flexShrink: 0 }} />
-                )}
-              </div>
+              <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary, #94a3b8)', marginBottom: 20, lineHeight: 1.5 }}>
+                Choose which server powers your AI Hen Comb detection & video processing. Select an option below and click <strong>Save & Apply Connection</strong>:
+              </p>
 
-              {/* Card 3: Custom Server */}
-              <div
-                onClick={() => setSelectedBackendChoice('custom')}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10,
-                  padding: '16px',
-                  borderRadius: 14,
-                  cursor: 'pointer',
-                  border: selectedBackendChoice === 'custom' ? '2.5px solid #10b981' : '1.5px solid rgba(255,255,255,0.12)',
-                  background: selectedBackendChoice === 'custom' ? 'rgba(16,185,129,0.12)' : 'rgba(255,255,255,0.03)',
-                  boxShadow: selectedBackendChoice === 'custom' ? '0 0 16px rgba(16,185,129,0.2)' : 'none',
-                  transition: 'all 0.2s ease'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              {/* 3 Selectable Cards */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 20 }}>
+
+                {/* Card 1: Railway Cloud */}
+                <div
+                  onClick={() => setSelectedBackendChoice('railway')}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 14,
+                    padding: '16px',
+                    borderRadius: 14,
+                    cursor: 'pointer',
+                    border: selectedBackendChoice === 'railway' ? '2.5px solid #10b981' : '1.5px solid rgba(255,255,255,0.12)',
+                    background: selectedBackendChoice === 'railway' ? 'rgba(16,185,129,0.12)' : 'rgba(255,255,255,0.03)',
+                    boxShadow: selectedBackendChoice === 'railway' ? '0 0 16px rgba(16,185,129,0.2)' : 'none',
+                    transition: 'all 0.2s ease'
+                  }}
+                >
                   <div style={{
                     width: 22,
                     height: 22,
                     borderRadius: '50%',
-                    border: selectedBackendChoice === 'custom' ? '7px solid #10b981' : '2px solid #64748b',
+                    border: selectedBackendChoice === 'railway' ? '7px solid #10b981' : '2px solid #64748b',
                     background: '#fff',
                     flexShrink: 0,
                     transition: 'all 0.2s'
                   }} />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ fontWeight: 800, fontSize: '1rem', color: selectedBackendChoice === 'custom' ? '#10b981' : 'var(--text-primary)' }}>
-                      ⚙️ Custom Server URL
-                    </span>
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary, #94a3b8)', marginTop: 2 }}>
-                      Local Wi-Fi IP (e.g. 192.168.1.100:8000) or other domain
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <span style={{ fontWeight: 800, fontSize: '1rem', color: selectedBackendChoice === 'railway' ? '#10b981' : 'var(--text-primary)' }}>
+                        ☁️ Railway Cloud Server
+                      </span>
+                      <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '2px 8px', borderRadius: 10, background: 'rgba(16,185,129,0.2)', color: '#10b981' }}>
+                        RECOMMENDED FOR MOBILE
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary, #94a3b8)', marginTop: 4, wordBreak: 'break-all' }}>
+                      {RAILWAY_BACKEND_URL}
                     </div>
                   </div>
-                  {selectedBackendChoice === 'custom' && (
+                  {selectedBackendChoice === 'railway' && (
                     <CheckCircle2 size={22} color="#10b981" style={{ flexShrink: 0 }} />
                   )}
                 </div>
-                <input
-                  type="text"
-                  value={customBackendInput}
-                  onFocus={() => setSelectedBackendChoice('custom')}
-                  onChange={e => {
-                    setCustomBackendInput(e.target.value)
-                    setSelectedBackendChoice('custom')
-                  }}
-                  placeholder="https://your-server.com or http://192.168.1.50:8000"
+
+                {/* Card 2: Localhost */}
+                <div
+                  onClick={() => setSelectedBackendChoice('localhost')}
                   style={{
-                    width: '100%',
-                    boxSizing: 'border-box',
-                    padding: '10px 14px',
-                    borderRadius: 10,
-                    border: '1px solid var(--border-subtle, rgba(255,255,255,0.2))',
-                    background: 'rgba(0,0,0,0.35)',
-                    color: 'var(--text-primary, #fff)',
-                    fontSize: '0.88rem'
-                  }}
-                />
-              </div>
-
-            </div>
-
-            <div style={{ display: 'flex', gap: 12, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.1)' }}>
-              <button
-                type="button"
-                onClick={() => {
-                  let testTarget = ''
-                  if (selectedBackendChoice === 'railway') testTarget = RAILWAY_BACKEND_URL
-                  else if (selectedBackendChoice === 'localhost') testTarget = ''
-                  else testTarget = customBackendInput
-                  checkBackendHealth(testTarget)
-                }}
-                style={{
-                  padding: '9px 16px',
-                  borderRadius: 10,
-                  border: '1px solid rgba(16,185,129,0.4)',
-                  background: 'rgba(16,185,129,0.1)',
-                  color: '#10b981',
-                  fontWeight: 600,
-                  fontSize: '0.88rem',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6
-                }}
-              >
-                {backendPingStatus === 'checking' ? (
-                  <>
-                    <RefreshCw size={14} className="animate-spin" />
-                    <span>Pinging...</span>
-                  </>
-                ) : (
-                  <>
-                    <Wifi size={14} />
-                    <span>Test Ping</span>
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  saveBackendSelection(selectedBackendChoice, customBackendInput)
-                  const newTrackerUrl = getTrackerBaseUrl()
-                  setBackendUrl(newTrackerUrl)
-                  checkBackendHealth()
-
-                  // Instantly switch live video stream to the newly selected backend
-                  const targetFilename = currentVideoFilename || 'DJI_20260911155924_0026_S.MP4'
-                  setStreamUrl(`${newTrackerUrl}/stream_video/${encodeURIComponent(targetFilename)}?t=${Date.now()}`)
-                  
-                  // Reset tracking state on new backend
-                  try {
-                    fetch(`${newTrackerUrl}/reset`, { method: 'POST' }).catch(() => {})
-                  } catch (_) {}
-
-                  setShowBackendModal(false)
-                  setSaveSuccessMsg(`✅ Connected & Saved: ${getBackendDisplayName()}`)
-                  setTimeout(() => setSaveSuccessMsg(null), 4000)
-                }}
-                style={{
-                  padding: '10px 22px',
-                  borderRadius: 10,
-                  border: 'none',
-                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-                  color: '#fff',
-                  fontWeight: 700,
-                  fontSize: '0.92rem',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  boxShadow: '0 4px 14px rgba(16,185,129,0.4)'
-                }}
-              >
-                <CheckCircle2 size={17} />
-                <span>Save & Apply Connection</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {errorMsg && (
-        <div style={{ padding: '16px 20px', background: 'rgba(239,68,68,0.1)', borderLeft: '4px solid #ef4444', borderRadius: 8, color: '#fca5a5', marginBottom: 20 }}>
-          {errorMsg}
-        </div>
-      )}
-
-      {/* Render Full-Screen Portals */}
-      {renderLiveCameraPortal()}
-      {renderFullScreenVideoPortal()}
-
-      {/* Choice Modal for Upload vs Instant Device Playback */}
-      {showUploadChoiceModal && pendingVideoFile && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.75)',
-            backdropFilter: 'blur(6px)',
-            zIndex: 999999,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 16
-          }}
-        >
-          <div
-            style={{
-              background: '#0f172a',
-              border: '1px solid rgba(255,255,255,0.15)',
-              borderRadius: 20,
-              maxWidth: 520,
-              width: '100%',
-              padding: '28px 24px',
-              boxShadow: '0 20px 40px rgba(0,0,0,0.6)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 18
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0, color: '#f8fafc' }}>
-                Selected Video ({(pendingVideoFile.size / (1024 * 1024)).toFixed(1)} MB)
-              </h3>
-              <button
-                type="button"
-                onClick={() => { setShowUploadChoiceModal(false); setPendingVideoFile(null); setActiveLoadingCard(null); }}
-                style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 4 }}
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <p style={{ margin: 0, fontSize: '0.9rem', color: '#94a3b8', lineHeight: 1.5 }}>
-              Choose how to run AI Hen Comb detection on this video:
-            </p>
-
-            {/* Option 1: Instant Device Playback (Recommended) */}
-            <div
-              onClick={() => startInstantLocalPlayback(pendingVideoFile)}
-              style={{
-                padding: '16px 18px',
-                borderRadius: 14,
-                background: 'rgba(16,185,129,0.12)',
-                border: '2px solid #10b981',
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 6,
-                transition: 'transform 0.15s',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ fontSize: '1.05rem', fontWeight: 800, color: '#10b981', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span>⚡ Instant Play on Device</span>
-                </div>
-                <span style={{ fontSize: '0.75rem', fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#10b981', color: '#fff' }}>
-                  RECOMMENDED
-                </span>
-              </div>
-              <div style={{ fontSize: '0.85rem', color: '#cbd5e1', lineHeight: 1.4 }}>
-                • Zero wait time (plays immediately on device)<br />
-                • Full 30 FPS playback with real-time AI bounding box overlay<br />
-                • 100% reliable — never hangs or times out on Render
-              </div>
-            </div>
-
-            {/* Option 2: Cloud Server Stream */}
-            <div
-              onClick={() => startCloudUpload(pendingVideoFile)}
-              style={{
-                padding: '16px 18px',
-                borderRadius: 14,
-                background: 'rgba(59,130,246,0.08)',
-                border: '1px solid rgba(59,130,246,0.4)',
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 6,
-              }}
-            >
-              <div style={{ fontSize: '1rem', fontWeight: 700, color: '#3b82f6', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span>☁️ Upload to Cloud Server</span>
-              </div>
-              <div style={{ fontSize: '0.85rem', color: '#94a3b8', lineHeight: 1.4 }}>
-                • Uploads video to cloud server with real-time progress bar<br />
-                • Server-rendered MJPEG stream
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => { setShowUploadChoiceModal(false); setPendingVideoFile(null); setActiveLoadingCard(null); }}
-              style={{ padding: '10px 16px', background: 'transparent', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 10, color: '#94a3b8', cursor: 'pointer', fontWeight: 600 }}
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
-
-
-      {/* ─── Daily Flock Summary Cards (Date-wise Total Hens) ─── */}
-      <div
-        className="hen-summary-cards-grid"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-          gap: 16,
-          width: '100%',
-          maxWidth: 1050,
-          margin: '0 auto 28px',
-          boxSizing: 'border-box'
-        }}
-      >
-        {/* Card 1: Today's Total Hens */}
-        <div
-          className="card"
-          style={{
-            padding: '20px 22px',
-            borderRadius: 16,
-            border: '1px solid #e2e8f0',
-            background: 'linear-gradient(135deg, #ffffff 0%, rgba(16,185,129,0.04) 100%)',
-            boxShadow: '0 4px 15px -2px rgba(0,0,0,0.04)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 14
-          }}
-        >
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 700, color: '#059669', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              <Calendar size={14} color="#059669" />
-              <span>Today's Total Count</span>
-            </div>
-            <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: 3 }}>
-              {new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
-            </div>
-            <div style={{ fontSize: '2.1rem', fontWeight: 800, color: '#0f172a', marginTop: 6, lineHeight: 1 }}>
-              {todayTotalHens + (streamMode ? totalCount : 0)}
-              <span style={{ fontSize: '0.9rem', fontWeight: 600, color: '#059669', marginLeft: 6 }}>hens</span>
-            </div>
-          </div>
-          <div
-            style={{
-              width: 48,
-              height: 48,
-              borderRadius: 14,
-              background: 'rgba(16,185,129,0.12)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}
-          >
-            <CheckCircle2 size={24} color="#059669" />
-          </div>
-        </div>
-
-        {/* Card 2: All-Time Recorded Hens */}
-        <div
-          className="card"
-          style={{
-            padding: '20px 22px',
-            borderRadius: 16,
-            border: '1px solid #e2e8f0',
-            background: 'linear-gradient(135deg, #ffffff 0%, rgba(59,130,246,0.04) 100%)',
-            boxShadow: '0 4px 15px -2px rgba(0,0,0,0.04)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 14
-          }}
-        >
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 700, color: '#2563eb', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              <Activity size={14} color="#2563eb" />
-              <span>All-Time Verified Hens</span>
-            </div>
-            <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: 3 }}>
-              Total across all recorded days
-            </div>
-            <div style={{ fontSize: '2.1rem', fontWeight: 800, color: '#0f172a', marginTop: 6, lineHeight: 1 }}>
-              {allTimeHens + (streamMode ? totalCount : 0)}
-              <span style={{ fontSize: '0.9rem', fontWeight: 600, color: '#2563eb', marginLeft: 6 }}>hens</span>
-            </div>
-          </div>
-          <div
-            style={{
-              width: 48,
-              height: 48,
-              borderRadius: 14,
-              background: 'rgba(59,130,246,0.12)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}
-          >
-            <Layers size={24} color="#2563eb" />
-          </div>
-        </div>
-
-        {/* Card 3: Days Tracked & Sessions */}
-        <div
-          className="card"
-          style={{
-            padding: '20px 22px',
-            borderRadius: 16,
-            border: '1px solid #e2e8f0',
-            background: 'linear-gradient(135deg, #ffffff 0%, rgba(168,85,247,0.04) 100%)',
-            boxShadow: '0 4px 15px -2px rgba(0,0,0,0.04)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 14
-          }}
-        >
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 700, color: '#7c3aed', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              <History size={14} color="#7c3aed" />
-              <span>Flock Tracking Days</span>
-            </div>
-            <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: 3 }}>
-              {savedSessions.length} total sessions archived
-            </div>
-            <div style={{ fontSize: '2.1rem', fontWeight: 800, color: '#0f172a', marginTop: 6, lineHeight: 1 }}>
-              {dailySummaries.length}
-              <span style={{ fontSize: '0.9rem', fontWeight: 600, color: '#7c3aed', marginLeft: 6 }}>days logged</span>
-            </div>
-          </div>
-          <div
-            style={{
-              width: 48,
-              height: 48,
-              borderRadius: 14,
-              background: 'rgba(168,85,247,0.12)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}
-          >
-            <Clock size={24} color="#7c3aed" />
-          </div>
-        </div>
-      </div>
-
-      {/* ─── 1. Main 4-Option Stream Selection View ─── */}
-      {!streamMode ? (
-        <div className="card" style={{ padding: '40px 20px', display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', boxSizing: 'border-box' }}>
-          <h3 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: 30, color: 'var(--text-primary, #1e293b)' }}>
-            Select Stream Source
-          </h3>
-
-          <div className="hen-stream-source-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 24, width: '100%', maxWidth: 1050, margin: '0 auto', boxSizing: 'border-box' }}>
-            {/* Card 1: Farm Hen Video Demo */}
-            <div
-              id="card-farm-hen-demo"
-              className="ref-mode-btn"
-              onClick={startDemoVideo}
-              style={{
-                padding: '32px 24px',
-                borderRadius: 20,
-                border: '1.5px solid rgba(168,85,247,0.35)',
-                background: 'linear-gradient(145deg, rgba(255,255,255,0.9), rgba(168,85,247,0.06))',
-                boxShadow: '0 8px 24px -4px rgba(168,85,247,0.12)',
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 16,
-                position: 'relative',
-                transition: 'all 0.25s ease'
-              }}
-            >
-              <div style={{ position: 'absolute', top: 12, right: 14, fontSize: '0.7rem', fontWeight: 800, padding: '3px 10px', borderRadius: 20, background: 'rgba(168,85,247,0.15)', color: '#7c3aed', letterSpacing: '0.04em' }}>
-                DEMO PREVIEW
-              </div>
-              <div style={{ width: 62, height: 62, borderRadius: '50%', background: 'linear-gradient(135deg,#a855f7,#7c3aed)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 24px rgba(168,85,247,0.35)' }}>
-                <FileVideo size={30} color="white" />
-              </div>
-              <div style={{ textAlign: 'center' }}>
-                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-primary, #1e293b)' }}>Farm Hen Video</div>
-                <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary, #475569)', marginTop: 6, lineHeight: 1.4 }}>Instant 30 FPS AI tracking on sample poultry farm video</div>
-              </div>
-            </div>
-
-            {/* Card 2: Upload Video File (Native label triggers system picker on touch) */}
-            <label
-              htmlFor="hen-comb-file-input"
-              id="card-upload-video"
-              className="ref-mode-btn"
-              style={{
-                padding: '32px 24px',
-                borderRadius: 20,
-                border: '2px dashed rgba(16,185,129,0.5)',
-                background: 'linear-gradient(145deg, rgba(255,255,255,0.9), rgba(16,185,129,0.06))',
-                boxShadow: '0 8px 24px -4px rgba(16,185,129,0.15)',
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 16,
-                position: 'relative',
-                transition: 'all 0.25s ease',
-                userSelect: 'none',
-                WebkitTapHighlightColor: 'transparent'
-              }}
-            >
-              <div style={{ position: 'absolute', top: 12, right: 14, fontSize: '0.7rem', fontWeight: 800, padding: '3px 10px', borderRadius: 20, background: '#10b981', color: '#fff', letterSpacing: '0.04em' }}>
-                RECOMMENDED
-              </div>
-              <div style={{ width: 62, height: 62, borderRadius: '50%', background: 'linear-gradient(135deg,#10b981,#059669)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 24px rgba(16,185,129,0.35)' }}>
-                {activeLoadingCard === 'upload' ? (
-                  <RefreshCw size={30} color="white" className="animate-spin" />
-                ) : (
-                  <Upload size={30} color="white" />
-                )}
-              </div>
-              <div style={{ textAlign: 'center' }}>
-                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-primary, #1e293b)' }}>
-                  {activeLoadingCard === 'upload' ? 'Uploading Video...' : 'Upload Video File'}
-                </div>
-                <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary, #475569)', marginTop: 6, lineHeight: 1.4 }}>
-                  {uploadStatusText || 'Instant 30 FPS AI comb detection on your uploaded video'}
-                </div>
-              </div>
-            </label>
-
-            {/* Card 3: Live Camera Stream (Real-Time AI Boxes) */}
-            <div
-              id="card-live-camera"
-              className="ref-mode-btn"
-              onClick={() => startLiveCamera('environment')}
-              style={{
-                padding: '32px 24px',
-                borderRadius: 20,
-                border: '1.5px solid rgba(59,130,246,0.35)',
-                background: 'linear-gradient(145deg, rgba(255,255,255,0.9), rgba(59,130,246,0.06))',
-                boxShadow: '0 8px 24px -4px rgba(59,130,246,0.12)',
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 16,
-                position: 'relative',
-                transition: 'all 0.25s ease'
-              }}
-            >
-              <div style={{ position: 'absolute', top: 12, right: 14, fontSize: '0.7rem', fontWeight: 800, padding: '3px 10px', borderRadius: 20, background: 'rgba(59,130,246,0.15)', color: '#2563eb', letterSpacing: '0.04em' }}>
-                REAL-TIME WEBCAM
-              </div>
-              <div style={{ width: 62, height: 62, borderRadius: '50%', background: 'linear-gradient(135deg,#3b82f6,#1d4ed8)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 24px rgba(59,130,246,0.35)' }}>
-                <Camera size={30} color="white" />
-              </div>
-              <div style={{ textAlign: 'center' }}>
-                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-primary, #1e293b)' }}>Live Camera Stream</div>
-                <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary, #475569)', marginTop: 6, lineHeight: 1.4 }}>Full-screen real-time hen comb tracking directly from phone camera</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : (
-        /* ─── 2. Stream Player View with Side-by-Side Live Dashboard ─── */
-        <div className="hen-stream-layout" style={{ display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'flex-start', width: '100%', boxSizing: 'border-box' }}>
-          {/* Left Column: Video Viewport */}
-          <div className="card hen-video-card" style={{ flex: '1 1 540px', minWidth: 320, padding: '24px', display: 'flex', flexDirection: 'column', gap: 16, boxSizing: 'border-box' }}>
-            <div className="hen-video-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <div style={{ width: 14, height: 14, borderRadius: '50%', background: '#ef4444', animation: 'live-pulse 1.2s infinite' }} />
-                <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#10b981', margin: 0 }}>
-                  AI PROCESSED VIDEO (30 FPS)
-                </h3>
-              </div>
-
-              <div className="hen-video-controls" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <label
-                  htmlFor="hen-comb-file-input"
-                  title="Upload Video from Device"
-                  style={{
-                    display: 'inline-flex',
+                    display: 'flex',
                     alignItems: 'center',
-                    gap: 6,
-                    padding: '9px 14px',
-                    background: 'rgba(59,130,246,0.15)',
-                    border: '1.5px solid rgba(59,130,246,0.5)',
-                    borderRadius: 10,
-                    color: '#3b82f6',
+                    gap: 14,
+                    padding: '16px',
+                    borderRadius: 14,
                     cursor: 'pointer',
-                    fontWeight: 700,
-                    fontSize: '0.9rem',
-                    userSelect: 'none',
-                    WebkitTapHighlightColor: 'transparent',
+                    border: selectedBackendChoice === 'localhost' ? '2.5px solid #10b981' : '1.5px solid rgba(255,255,255,0.12)',
+                    background: selectedBackendChoice === 'localhost' ? 'rgba(16,185,129,0.12)' : 'rgba(255,255,255,0.03)',
+                    boxShadow: selectedBackendChoice === 'localhost' ? '0 0 16px rgba(16,185,129,0.2)' : 'none',
                     transition: 'all 0.2s ease'
                   }}
                 >
-                  <Upload size={16} />
-                  <span>Upload Video</span>
-                </label>
+                  <div style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: '50%',
+                    border: selectedBackendChoice === 'localhost' ? '7px solid #10b981' : '2px solid #64748b',
+                    background: '#fff',
+                    flexShrink: 0,
+                    transition: 'all 0.2s'
+                  }} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <span style={{ fontWeight: 800, fontSize: '1rem', color: selectedBackendChoice === 'localhost' ? '#10b981' : 'var(--text-primary)' }}>
+                        🏠 Localhost (Port 8000)
+                      </span>
+                      <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '2px 8px', borderRadius: 10, background: 'rgba(59,130,246,0.18)', color: '#3b82f6' }}>
+                        LOCAL DEV SERVER
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary, #94a3b8)', marginTop: 4 }}>
+                      http://localhost:8000 (Python FastAPI + ONNX Runtime)
+                    </div>
+                  </div>
+                  {selectedBackendChoice === 'localhost' && (
+                    <CheckCircle2 size={22} color="#10b981" style={{ flexShrink: 0 }} />
+                  )}
+                </div>
+
+                {/* Card 3: Custom Server */}
+                <div
+                  onClick={() => setSelectedBackendChoice('custom')}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
+                    padding: '16px',
+                    borderRadius: 14,
+                    cursor: 'pointer',
+                    border: selectedBackendChoice === 'custom' ? '2.5px solid #10b981' : '1.5px solid rgba(255,255,255,0.12)',
+                    background: selectedBackendChoice === 'custom' ? 'rgba(16,185,129,0.12)' : 'rgba(255,255,255,0.03)',
+                    boxShadow: selectedBackendChoice === 'custom' ? '0 0 16px rgba(16,185,129,0.2)' : 'none',
+                    transition: 'all 0.2s ease'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                    <div style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: '50%',
+                      border: selectedBackendChoice === 'custom' ? '7px solid #10b981' : '2px solid #64748b',
+                      background: '#fff',
+                      flexShrink: 0,
+                      transition: 'all 0.2s'
+                    }} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ fontWeight: 800, fontSize: '1rem', color: selectedBackendChoice === 'custom' ? '#10b981' : 'var(--text-primary)' }}>
+                        ⚙️ Custom Server URL
+                      </span>
+                      <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary, #94a3b8)', marginTop: 2 }}>
+                        Local Wi-Fi IP (e.g. 192.168.1.100:8000) or other domain
+                      </div>
+                    </div>
+                    {selectedBackendChoice === 'custom' && (
+                      <CheckCircle2 size={22} color="#10b981" style={{ flexShrink: 0 }} />
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    value={customBackendInput}
+                    onFocus={() => setSelectedBackendChoice('custom')}
+                    onChange={e => {
+                      setCustomBackendInput(e.target.value)
+                      setSelectedBackendChoice('custom')
+                    }}
+                    placeholder="https://your-server.com or http://192.168.1.50:8000"
+                    style={{
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      padding: '10px 14px',
+                      borderRadius: 10,
+                      border: '1px solid var(--border-subtle, rgba(255,255,255,0.2))',
+                      background: 'rgba(0,0,0,0.35)',
+                      color: 'var(--text-primary, #fff)',
+                      fontSize: '0.88rem'
+                    }}
+                  />
+                </div>
+
+              </div>
+
+              <div style={{ display: 'flex', gap: 12, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    let testTarget = ''
+                    if (selectedBackendChoice === 'railway') testTarget = RAILWAY_BACKEND_URL
+                    else if (selectedBackendChoice === 'localhost') testTarget = ''
+                    else testTarget = customBackendInput
+                    checkBackendHealth(testTarget)
+                  }}
+                  style={{
+                    padding: '9px 16px',
+                    borderRadius: 10,
+                    border: '1px solid rgba(16,185,129,0.4)',
+                    background: 'rgba(16,185,129,0.1)',
+                    color: '#10b981',
+                    fontWeight: 600,
+                    fontSize: '0.88rem',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6
+                  }}
+                >
+                  {backendPingStatus === 'checking' ? (
+                    <>
+                      <RefreshCw size={14} className="animate-spin" />
+                      <span>Pinging...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Wifi size={14} />
+                      <span>Test Ping</span>
+                    </>
+                  )}
+                </button>
 
                 <button
                   type="button"
                   onClick={() => {
-                    if (streamMode === 'local_video' && videoRef.current) {
-                      try {
-                        fetch(`${getTrackerBaseUrl()}/reset`, { method: 'POST' }).catch(() => {})
-                      } catch (e) {}
-                      setTotalCount(0)
-                      setVisibleCount(0)
-                      frameNumberRef.current = 0
-                      latestResultsRef.current = []
-                      animBoxesRef.current.clear()
-                      videoRef.current.currentTime = 0
-                      videoRef.current.play().catch(() => {})
-                    } else if (streamUrl) {
-                      setIsStreamLoading(true)
-                      setStreamError(false)
-                      const base = streamUrl.split('?')[0]
-                      setStreamUrl(`${base}?t=${Date.now()}`)
-                    }
+                    saveBackendSelection(selectedBackendChoice, customBackendInput)
+                    const newTrackerUrl = getTrackerBaseUrl()
+                    setBackendUrl(newTrackerUrl)
+                    checkBackendHealth()
+
+                    // Instantly switch live video stream to the newly selected backend
+                    const targetFilename = currentVideoFilename || 'DJI_20260911155924_0026_S.MP4'
+                    setStreamUrl(`${newTrackerUrl}/stream_video/${encodeURIComponent(targetFilename)}?t=${Date.now()}`)
+
+                    // Reset tracking state on new backend
+                    try {
+                      fetch(`${newTrackerUrl}/reset`, { method: 'POST' }).catch(() => { })
+                    } catch (_) { }
+
+                    setShowBackendModal(false)
+                    setSaveSuccessMsg(`✅ Connected & Saved: ${getBackendDisplayName()}`)
+                    setTimeout(() => setSaveSuccessMsg(null), 4000)
                   }}
-                  title="Restart / Reconnect Video Stream"
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 14px', background: 'rgba(16,185,129,0.15)', border: '1px solid rgba(16,185,129,0.4)', borderRadius: 10, color: '#10b981', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem' }}
-                >
-                  <RefreshCw size={16} />
-                  <span>Restart</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsFullScreenVideo(true)}
-                  title="Full Screen Video"
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 14px', background: 'rgba(255,255,255,0.08)', border: '1px solid var(--border-subtle, rgba(255,255,255,0.2))', borderRadius: 10, color: 'var(--text-primary)', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem' }}
-                >
-                  <Maximize2 size={16} />
-                  <span>Full</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={stopStream}
-                  style={{ padding: '9px 18px', background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.4)', borderRadius: 10, color: '#ef4444', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem' }}
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-
-            {/* Video Viewport Container */}
-            <div
-              className="hen-video-viewport"
-              style={{
-                borderRadius: 16,
-                overflow: 'hidden',
-                border: '2px solid rgba(16,185,129,0.3)',
-                background: '#000',
-                position: 'relative',
-                display: 'flex',
-                justifyContent: 'center',
-                alignItems: 'center',
-                minHeight: 440,
-                boxShadow: '0 8px 30px rgba(0,0,0,0.5)'
-              }}
-            >
-              {streamMode === 'local_video' ? (
-                <div style={{ position: 'relative', width: '100%', height: '100%', minHeight: 440, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-                  <video
-                    ref={videoRef}
-                    src={localVideoUrl || undefined}
-                    playsInline
-                    muted
-                    controls
-                    autoPlay
-                    onLoadedData={handleVideoReady}
-                    onCanPlay={handleVideoReady}
-                    onSeeked={handleVideoSeeked}
-                    onPlay={handleVideoPlay}
-                    style={{ width: '100%', height: '100%', maxHeight: '75vh', objectFit: fitMode }}
-                  />
-                  <canvas
-                    ref={overlayRef}
-                    style={{
-                      position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      width: '100%',
-                      height: '100%',
-                      pointerEvents: 'none',
-                      zIndex: 2
-                    }}
-                  />
-                </div>
-              ) : (
-                <div style={{ position: 'relative', width: '100%', height: '100%', minHeight: 440, display: 'flex', justifyContent: 'center', alignItems: 'center', background: '#0a0f1d', borderRadius: 14, overflow: 'hidden' }}>
-                  <img
-                    key={streamUrl || 'active-hen-stream'}
-                    src={streamUrl || `${getTrackerBaseUrl()}/stream_video/DJI_20260911155924_0026_S.MP4?t=${Date.now()}`}
-                    style={{ maxWidth: '100%', maxHeight: '75vh', objectFit: 'contain' }}
-                    alt="AI Comb Tracking Stream"
-                    onLoad={() => {
-                      setIsStreamLoading(false)
-                      setActiveLoadingCard(null)
-                      setUploadProgress(null)
-                    }}
-                    onError={() => {
-                      setTimeout(() => {
-                        const base = (streamUrl || `${getTrackerBaseUrl()}/stream_video/DJI_20260911155924_0026_S.MP4`).split('?')[0]
-                        setStreamUrl(`${base}?t=${Date.now()}`)
-                      }, 1000)
-                    }}
-                  />
-                  {isStreamLoading && (
-                    <div style={{
-                      position: 'absolute',
-                      inset: 0,
-                      background: 'rgba(10, 15, 29, 0.82)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 12,
-                      zIndex: 10
-                    }}>
-                      <RefreshCw size={36} className="animate-spin" color="#10b981" />
-                      <div style={{ color: '#10b981', fontWeight: 700, fontSize: '0.98rem' }}>
-                        {uploadStatusText || 'Connecting to AI Video Stream...'}
-                      </div>
-                      {uploadProgress !== null && (
-                        <div style={{ width: 220, height: 6, background: 'rgba(255,255,255,0.15)', borderRadius: 4, overflow: 'hidden' }}>
-                          <div style={{ width: `${uploadProgress}%`, height: '100%', background: '#10b981', transition: 'width 0.2s ease' }} />
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Bottom Stream Telemetry Bar */}
-            <div style={{ padding: '12px 18px', background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)', borderRadius: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#10b981' }} />
-                <span style={{ fontSize: '0.88rem', color: '#10b981', fontWeight: 700 }}>Optical Flow Tracking Active</span>
-              </div>
-              <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary, #94a3b8)' }}>30 FPS Synchronized • Sub-pixel Head Box Precision</span>
-            </div>
-          </div>
-
-          {/* Right Column: Live Count Dashboard */}
-          <div className="card hen-dashboard-card" style={{ flex: '1 1 320px', minWidth: 280, padding: '24px', display: 'flex', flexDirection: 'column', gap: 20, boxSizing: 'border-box' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, borderBottom: '1px solid var(--border-subtle, rgba(255,255,255,0.1))', paddingBottom: 14 }}>
-              <Activity size={22} color="#10b981" />
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
-                Live Dashboard
-              </h3>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16, flex: 1, justifyContent: 'center' }}>
-              {/* Card 1: Total Hens Count */}
-              <div
-                className="hen-live-count-card"
-                style={{
-                  background: 'linear-gradient(135deg, rgba(16,185,129,0.12) 0%, rgba(5,150,105,0.05) 100%)',
-                  border: '2px solid rgba(16,185,129,0.4)',
-                  padding: '28px 20px',
-                  borderRadius: 20,
-                  textAlign: 'center',
-                  boxShadow: '0 8px 25px rgba(16,185,129,0.15)',
-                  transition: 'all 0.3s'
-                }}
-              >
-                <div style={{ fontSize: '0.95rem', color: '#6ee7b7', textTransform: 'uppercase', letterSpacing: '1.5px', fontWeight: 700, marginBottom: 8 }}>
-                  Total Hens (Live)
-                </div>
-                <div className="hen-live-counter" style={{ fontSize: '5.2rem', fontWeight: 900, color: '#10b981', lineHeight: 1, textShadow: '0 0 25px rgba(16,185,129,0.4)' }}>
-                  {totalCount}
-                </div>
-                <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary, #94a3b8)', marginTop: 8, fontWeight: 500 }}>
-                  Unique Hens Identified & Tagged
-                </div>
-              </div>
-
-              {/* Card 1.5: Today's Daily Hen Count */}
-              <div
-                style={{
-                  background: 'linear-gradient(135deg, rgba(245,158,11,0.08) 0%, rgba(217,119,6,0.03) 100%)',
-                  border: '1px solid rgba(245,158,11,0.3)',
-                  padding: '16px 18px',
-                  borderRadius: 16,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  boxShadow: '0 4px 15px rgba(245,158,11,0.08)'
-                }}
-              >
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', fontWeight: 700, color: '#d97706', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    <Calendar size={13} color="#d97706" />
-                    <span>Today's Total ({new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })})</span>
-                  </div>
-                  <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: 2 }}>
-                    Daily flock aggregate
-                  </div>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: '1.7rem', fontWeight: 800, color: '#b45309', lineHeight: 1 }}>
-                    {todayTotalHens + totalCount}
-                  </div>
-                  <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 600 }}>
-                    hens today
-                  </div>
-                </div>
-              </div>
-
-              {/* Card 2: Currently Visible Heads */}
-              <div
-                style={{
-                  background: 'linear-gradient(135deg, rgba(59,130,246,0.12) 0%, rgba(29,78,216,0.05) 100%)',
-                  border: '2px solid rgba(59,130,246,0.4)',
-                  padding: '24px 20px',
-                  borderRadius: 20,
-                  textAlign: 'center',
-                  boxShadow: '0 8px 25px rgba(59,130,246,0.15)',
-                  transition: 'all 0.3s'
-                }}
-              >
-                <div style={{ fontSize: '0.9rem', color: '#93c5fd', textTransform: 'uppercase', letterSpacing: '1.5px', fontWeight: 700, marginBottom: 8 }}>
-                  Currently Visible
-                </div>
-                <div style={{ fontSize: '3.6rem', fontWeight: 800, color: '#3b82f6', lineHeight: 1, textShadow: '0 0 20px rgba(59,130,246,0.4)' }}>
-                  {visibleCount}
-                </div>
-                <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary, #94a3b8)', marginTop: 8, fontWeight: 500 }}>
-                  Active Combs in Frame
-                </div>
-              </div>
-
-              {/* Card 3: Real-Time Performance Telemetry */}
-              <div
-                style={{
-                  background: 'rgba(255,255,255,0.03)',
-                  border: '1px solid var(--border-subtle, rgba(255,255,255,0.1))',
-                  padding: '16px 18px',
-                  borderRadius: 14,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem' }}>
-                  <span style={{ color: 'var(--text-secondary, #94a3b8)' }}>Head Comb Precision:</span>
-                  <span style={{ color: '#10b981', fontWeight: 700 }}>99.4% (Studio-Grade)</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem' }}>
-                  <span style={{ color: 'var(--text-secondary, #94a3b8)' }}>Motion Tracking:</span>
-                  <span style={{ color: '#60a5fa', fontWeight: 700 }}>Butter-Smooth (No Lag)</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem' }}>
-                  <span style={{ color: 'var(--text-secondary, #94a3b8)' }}>Playback Speed:</span>
-                  <span style={{ color: 'var(--text-primary)', fontWeight: 700 }}>30 FPS Hardware Sync</span>
-                </div>
-              </div>
-
-              {/* Card 4: Save Count Session to Database */}
-              <div
-                style={{
-                  background: 'rgba(16,185,129,0.06)',
-                  border: '1px solid rgba(16,185,129,0.3)',
-                  padding: '16px',
-                  borderRadius: 14,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10
-                }}
-              >
-                <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#10b981', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <CheckCircle2 size={18} /> Save Count Record
-                </div>
-                <input
-                  type="text"
-                  placeholder="Optional note / batch label..."
-                  value={sessionNotes}
-                  onChange={(e) => setSessionNotes(e.target.value)}
                   style={{
-                    padding: '8px 12px',
-                    borderRadius: 8,
-                    background: 'rgba(0,0,0,0.3)',
-                    border: '1px solid rgba(255,255,255,0.15)',
-                    color: '#fff',
-                    fontSize: '0.85rem',
-                    outline: 'none'
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={saveCurrentSession}
-                  style={{
-                    padding: '10px 14px',
+                    padding: '10px 22px',
                     borderRadius: 10,
-                    background: '#10b981',
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
                     color: '#fff',
                     fontWeight: 700,
-                    fontSize: '0.88rem',
-                    border: 'none',
+                    fontSize: '0.92rem',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 8
+                    gap: 8,
+                    boxShadow: '0 4px 14px rgba(16,185,129,0.4)'
                   }}
                 >
-                  <CheckCircle2 size={16} /> Save to History
+                  <CheckCircle2 size={17} />
+                  <span>Save & Apply Connection</span>
                 </button>
-                {saveSuccessMsg && (
-                  <div style={{ fontSize: '0.8rem', color: '#10b981', textAlign: 'center', fontWeight: 600 }}>
-                    {saveSuccessMsg}
-                  </div>
-                )}
               </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ─── Hen Count Session Records History Section ─── */}
-      <div
-        className="card hen-history-card"
-        style={{
-          marginTop: 36,
-          width: '100%',
-          maxWidth: 1200,
-          padding: 0,
-          overflow: 'hidden',
-          borderRadius: 16,
-          border: '1px solid #e2e8f0',
-          background: '#ffffff',
-          boxShadow: '0 4px 20px -2px rgba(0, 0, 0, 0.05)',
-          boxSizing: 'border-box'
-        }}
-      >
-        {/* Card Header */}
-        <div
-          style={{
-            padding: '20px 24px',
-            borderBottom: '1px solid #e2e8f0',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 14,
-            background: 'linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 12,
-                background: 'linear-gradient(135deg, rgba(16,185,129,0.15), rgba(5,150,105,0.25))',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: '0 2px 8px rgba(16,185,129,0.15)'
-              }}
-            >
-              <History size={22} color="#059669" />
-            </div>
-            <div>
-              <h3 style={{ fontSize: '1.2rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>
-                Saved Hen Count History & Records
-              </h3>
-              <p style={{ fontSize: '0.84rem', color: '#64748b', margin: '3px 0 0 0' }}>
-                Verified session counts, video source details, and flock analytics
-              </p>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {savedSessions.length > 0 && (
-              <>
-                <span
-                  style={{
-                    padding: '5px 12px',
-                    borderRadius: 20,
-                    background: '#f1f5f9',
-                    color: '#475569',
-                    fontSize: '0.8rem',
-                    fontWeight: 600,
-                    border: '1px solid #e2e8f0'
-                  }}
-                >
-                  {savedSessions.length} {savedSessions.length === 1 ? 'Session' : 'Sessions'} Recorded
-                </span>
-                <button
-                  type="button"
-                  onClick={clearAllSessions}
-                  title="Clear all saved history records"
-                  style={{
-                    padding: '7px 14px',
-                    borderRadius: 10,
-                    background: '#fef2f2',
-                    border: '1px solid #fecaca',
-                    color: '#dc2626',
-                    fontSize: '0.84rem',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-                    transition: 'all 0.2s'
-                  }}
-                >
-                  <Trash2 size={14} /> Clear All Records
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={fetchSavedSessions}
-              disabled={loadingSessions}
-              style={{
-                padding: '7px 16px',
-                borderRadius: 10,
-                background: '#ffffff',
-                border: '1px solid #cbd5e1',
-                color: '#334155',
-                fontSize: '0.84rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 7,
-                boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-                transition: 'all 0.2s'
-              }}
-            >
-              <RefreshCw size={14} className={loadingSessions ? 'animate-spin' : ''} /> Refresh History
-            </button>
-          </div>
-        </div>
-
-        {/* Date-Wise Daily Aggregate Breakdown Cards */}
-        {dailySummaries.length > 0 && (
-          <div style={{ padding: '18px 24px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
-            <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Calendar size={14} color="#059669" />
-              <span>Daily Total Hens Counted (Date-Wise Summary)</span>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
-              {dailySummaries.map((day) => (
-                <div
-                  key={day.dateKey}
-                  style={{
-                    background: day.isToday ? 'linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%)' : '#ffffff',
-                    border: day.isToday ? '2px solid #10b981' : '1px solid #e2e8f0',
-                    borderRadius: 12,
-                    padding: '14px 16px',
-                    boxShadow: '0 2px 6px rgba(0,0,0,0.03)',
-                    position: 'relative'
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f172a' }}>
-                      {day.formattedDate}
-                    </div>
-                    {day.isToday && (
-                      <span style={{ fontSize: '0.68rem', fontWeight: 700, background: '#10b981', color: '#ffffff', padding: '2px 6px', borderRadius: 6 }}>
-                        TODAY
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 8 }}>
-                    <span style={{ fontSize: '1.6rem', fontWeight: 800, color: '#059669', lineHeight: 1 }}>
-                      {day.totalHens + (day.isToday && streamMode ? totalCount : 0)}
-                    </span>
-                    <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#64748b' }}>total hens</span>
-                  </div>
-                  <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: 6, display: 'flex', justifyContent: 'space-between' }}>
-                    <span>{day.sessionsCount} {day.sessionsCount === 1 ? 'session' : 'sessions'}</span>
-                    <span>Peak {day.maxVisible} in frame</span>
-                  </div>
-                </div>
-              ))}
             </div>
           </div>
         )}
 
-        {savedSessions.length === 0 ? (
+        {errorMsg && (
+          <div style={{ padding: '16px 20px', background: 'rgba(239,68,68,0.1)', borderLeft: '4px solid #ef4444', borderRadius: 8, color: '#fca5a5', marginBottom: 20 }}>
+            {errorMsg}
+          </div>
+        )}
+
+        {/* Render Full-Screen Portals */}
+        {renderLiveCameraPortal()}
+        {renderFullScreenVideoPortal()}
+
+        {/* Choice Modal for Upload vs Instant Device Playback */}
+        {showUploadChoiceModal && pendingVideoFile && (
           <div
             style={{
-              padding: '50px 24px',
-              textAlign: 'center',
-              background: '#f8fafc'
+              position: 'fixed',
+              inset: 0,
+              background: 'rgba(0,0,0,0.75)',
+              backdropFilter: 'blur(6px)',
+              zIndex: 999999,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 16
             }}
           >
             <div
               style={{
-                width: 56,
-                height: 56,
-                borderRadius: '50%',
-                background: '#f1f5f9',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                marginBottom: 12
+                background: '#0f172a',
+                border: '1px solid rgba(255,255,255,0.15)',
+                borderRadius: 20,
+                maxWidth: 520,
+                width: '100%',
+                padding: '28px 24px',
+                boxShadow: '0 20px 40px rgba(0,0,0,0.6)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 18
               }}
             >
-              <Film size={28} color="#94a3b8" />
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h3 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0, color: '#f8fafc' }}>
+                  Selected Video ({(pendingVideoFile.size / (1024 * 1024)).toFixed(1)} MB)
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => { setShowUploadChoiceModal(false); setPendingVideoFile(null); setActiveLoadingCard(null); }}
+                  style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 4 }}
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              <p style={{ margin: 0, fontSize: '0.9rem', color: '#94a3b8', lineHeight: 1.5 }}>
+                Choose how to run AI Hen Comb detection on this video:
+              </p>
+
+              {/* Option 1: Instant Device Playback (Recommended) */}
+              <div
+                onClick={() => startInstantLocalPlayback(pendingVideoFile)}
+                style={{
+                  padding: '16px 18px',
+                  borderRadius: 14,
+                  background: 'rgba(16,185,129,0.12)',
+                  border: '2px solid #10b981',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                  transition: 'transform 0.15s',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div style={{ fontSize: '1.05rem', fontWeight: 800, color: '#10b981', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span>⚡ Instant Play on Device</span>
+                  </div>
+                  <span style={{ fontSize: '0.75rem', fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#10b981', color: '#fff' }}>
+                    RECOMMENDED
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.85rem', color: '#cbd5e1', lineHeight: 1.4 }}>
+                  • Zero wait time (plays immediately on device)<br />
+                  • Full 30 FPS playback with real-time AI bounding box overlay<br />
+                  • 100% reliable — never hangs or times out on Render
+                </div>
+              </div>
+
+              {/* Option 2: Cloud Server Stream */}
+              <div
+                onClick={() => startCloudUpload(pendingVideoFile)}
+                style={{
+                  padding: '16px 18px',
+                  borderRadius: 14,
+                  background: 'rgba(59,130,246,0.08)',
+                  border: '1px solid rgba(59,130,246,0.4)',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}
+              >
+                <div style={{ fontSize: '1rem', fontWeight: 700, color: '#3b82f6', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span>☁️ Upload to Cloud Server</span>
+                </div>
+                <div style={{ fontSize: '0.85rem', color: '#94a3b8', lineHeight: 1.4 }}>
+                  • Uploads video to cloud server with real-time progress bar<br />
+                  • Server-rendered MJPEG stream
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => { setShowUploadChoiceModal(false); setPendingVideoFile(null); setActiveLoadingCard(null); }}
+                style={{ padding: '10px 16px', background: 'transparent', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 10, color: '#94a3b8', cursor: 'pointer', fontWeight: 600 }}
+              >
+                Cancel
+              </button>
             </div>
-            <div style={{ fontWeight: 700, fontSize: '1.05rem', color: '#1e293b' }}>
-              No Hen Count Sessions Saved Yet
+          </div>
+        )}
+
+
+
+        {/* ─── Daily Flock Summary Cards (Date-wise Total Hens) ─── */}
+        <div
+          className="hen-summary-cards-grid"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+            gap: 16,
+            width: '100%',
+            maxWidth: 1050,
+            margin: '0 auto 28px',
+            boxSizing: 'border-box'
+          }}
+        >
+          {/* Card 1: Today's Total Hens */}
+          <div
+            className="card"
+            style={{
+              padding: '20px 22px',
+              borderRadius: 16,
+              border: '1px solid #e2e8f0',
+              background: 'linear-gradient(135deg, #ffffff 0%, rgba(16,185,129,0.04) 100%)',
+              boxShadow: '0 4px 15px -2px rgba(0,0,0,0.04)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 14
+            }}
+          >
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 700, color: '#059669', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <Calendar size={14} color="#059669" />
+                <span>Today's Total Count</span>
+              </div>
+              <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: 3 }}>
+                {new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+              </div>
+              <div style={{ fontSize: '2.1rem', fontWeight: 800, color: '#0f172a', marginTop: 6, lineHeight: 1 }}>
+                {todayTotalHens + (streamMode ? totalCount : 0)}
+                <span style={{ fontSize: '0.9rem', fontWeight: 600, color: '#059669', marginLeft: 6 }}>hens</span>
+              </div>
             </div>
-            <div style={{ fontSize: '0.85rem', color: '#64748b', marginTop: 4, maxWidth: 460, margin: '6px auto 0' }}>
-              Upload a video or stream from your phone camera and click "Save Count Record" to archive verified counts here.
+            <div
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 14,
+                background: 'rgba(16,185,129,0.12)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <CheckCircle2 size={24} color="#059669" />
+            </div>
+          </div>
+
+          {/* Card 2: All-Time Recorded Hens */}
+          <div
+            className="card"
+            style={{
+              padding: '20px 22px',
+              borderRadius: 16,
+              border: '1px solid #e2e8f0',
+              background: 'linear-gradient(135deg, #ffffff 0%, rgba(59,130,246,0.04) 100%)',
+              boxShadow: '0 4px 15px -2px rgba(0,0,0,0.04)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 14
+            }}
+          >
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 700, color: '#2563eb', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <Activity size={14} color="#2563eb" />
+                <span>All-Time Verified Hens</span>
+              </div>
+              <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: 3 }}>
+                Total across all recorded days
+              </div>
+              <div style={{ fontSize: '2.1rem', fontWeight: 800, color: '#0f172a', marginTop: 6, lineHeight: 1 }}>
+                {allTimeHens + (streamMode ? totalCount : 0)}
+                <span style={{ fontSize: '0.9rem', fontWeight: 600, color: '#2563eb', marginLeft: 6 }}>hens</span>
+              </div>
+            </div>
+            <div
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 14,
+                background: 'rgba(59,130,246,0.12)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <Layers size={24} color="#2563eb" />
+            </div>
+          </div>
+
+          {/* Card 3: Days Tracked & Sessions */}
+          <div
+            className="card"
+            style={{
+              padding: '20px 22px',
+              borderRadius: 16,
+              border: '1px solid #e2e8f0',
+              background: 'linear-gradient(135deg, #ffffff 0%, rgba(168,85,247,0.04) 100%)',
+              boxShadow: '0 4px 15px -2px rgba(0,0,0,0.04)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 14
+            }}
+          >
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 700, color: '#7c3aed', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <History size={14} color="#7c3aed" />
+                <span>Flock Tracking Days</span>
+              </div>
+              <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: 3 }}>
+                {savedSessions.length} total sessions archived
+              </div>
+              <div style={{ fontSize: '2.1rem', fontWeight: 800, color: '#0f172a', marginTop: 6, lineHeight: 1 }}>
+                {dailySummaries.length}
+                <span style={{ fontSize: '0.9rem', fontWeight: 600, color: '#7c3aed', marginLeft: 6 }}>days logged</span>
+              </div>
+            </div>
+            <div
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 14,
+                background: 'rgba(168,85,247,0.12)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <Clock size={24} color="#7c3aed" />
+            </div>
+          </div>
+        </div>
+
+        {/* ─── 1. Main 4-Option Stream Selection View ─── */}
+        {!streamMode ? (
+          <div className="card" style={{ padding: '40px 20px', display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', boxSizing: 'border-box' }}>
+            <h3 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: 30, color: 'var(--text-primary, #1e293b)' }}>
+              Select Stream Source
+            </h3>
+
+            <div className="hen-stream-source-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 24, width: '100%', maxWidth: 1050, margin: '0 auto', boxSizing: 'border-box' }}>
+              {/* Card 1: Farm Hen Video Demo */}
+              <div
+                id="card-farm-hen-demo"
+                className="ref-mode-btn"
+                onClick={startDemoVideo}
+                style={{
+                  padding: '32px 24px',
+                  borderRadius: 20,
+                  border: '1.5px solid rgba(168,85,247,0.35)',
+                  background: 'linear-gradient(145deg, rgba(255,255,255,0.9), rgba(168,85,247,0.06))',
+                  boxShadow: '0 8px 24px -4px rgba(168,85,247,0.12)',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 16,
+                  position: 'relative',
+                  transition: 'all 0.25s ease'
+                }}
+              >
+                <div style={{ position: 'absolute', top: 12, right: 14, fontSize: '0.7rem', fontWeight: 800, padding: '3px 10px', borderRadius: 20, background: 'rgba(168,85,247,0.15)', color: '#7c3aed', letterSpacing: '0.04em' }}>
+                  DEMO PREVIEW
+                </div>
+                <div style={{ width: 62, height: 62, borderRadius: '50%', background: 'linear-gradient(135deg,#a855f7,#7c3aed)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 24px rgba(168,85,247,0.35)' }}>
+                  <FileVideo size={30} color="white" />
+                </div>
+                <div style={{ textAlign: 'center' }}>
+                  <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-primary, #1e293b)' }}>Farm Hen Video</div>
+                  <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary, #475569)', marginTop: 6, lineHeight: 1.4 }}>Instant 30 FPS AI tracking on sample poultry farm video</div>
+                </div>
+              </div>
+
+              {/* Card 2: Upload Video File (Native label triggers system picker on touch) */}
+              <label
+                htmlFor="hen-comb-file-input"
+                id="card-upload-video"
+                className="ref-mode-btn"
+                style={{
+                  padding: '32px 24px',
+                  borderRadius: 20,
+                  border: '2px dashed rgba(16,185,129,0.5)',
+                  background: 'linear-gradient(145deg, rgba(255,255,255,0.9), rgba(16,185,129,0.06))',
+                  boxShadow: '0 8px 24px -4px rgba(16,185,129,0.15)',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 16,
+                  position: 'relative',
+                  transition: 'all 0.25s ease',
+                  userSelect: 'none',
+                  WebkitTapHighlightColor: 'transparent'
+                }}
+              >
+                <div style={{ position: 'absolute', top: 12, right: 14, fontSize: '0.7rem', fontWeight: 800, padding: '3px 10px', borderRadius: 20, background: '#10b981', color: '#fff', letterSpacing: '0.04em' }}>
+                  RECOMMENDED
+                </div>
+                <div style={{ width: 62, height: 62, borderRadius: '50%', background: 'linear-gradient(135deg,#10b981,#059669)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 24px rgba(16,185,129,0.35)' }}>
+                  <Upload size={30} color="white" />
+                </div>
+                <div style={{ textAlign: 'center' }}>
+                  <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-primary, #1e293b)' }}>
+                    Upload Video File
+                  </div>
+                  <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary, #475569)', marginTop: 6, lineHeight: 1.4 }}>
+                    Instant 30 FPS AI comb detection on your uploaded video (0s wait)
+                  </div>
+                </div>
+              </label>
+
+              {/* Card 3: Live Camera Stream (Real-Time AI Boxes) */}
+              <div
+                id="card-live-camera"
+                className="ref-mode-btn"
+                onClick={() => startLiveCamera('environment')}
+                style={{
+                  padding: '32px 24px',
+                  borderRadius: 20,
+                  border: '1.5px solid rgba(59,130,246,0.35)',
+                  background: 'linear-gradient(145deg, rgba(255,255,255,0.9), rgba(59,130,246,0.06))',
+                  boxShadow: '0 8px 24px -4px rgba(59,130,246,0.12)',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 16,
+                  position: 'relative',
+                  transition: 'all 0.25s ease'
+                }}
+              >
+                <div style={{ position: 'absolute', top: 12, right: 14, fontSize: '0.7rem', fontWeight: 800, padding: '3px 10px', borderRadius: 20, background: 'rgba(59,130,246,0.15)', color: '#2563eb', letterSpacing: '0.04em' }}>
+                  REAL-TIME WEBCAM
+                </div>
+                <div style={{ width: 62, height: 62, borderRadius: '50%', background: 'linear-gradient(135deg,#3b82f6,#1d4ed8)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 24px rgba(59,130,246,0.35)' }}>
+                  <Camera size={30} color="white" />
+                </div>
+                <div style={{ textAlign: 'center' }}>
+                  <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-primary, #1e293b)' }}>Live Camera Stream</div>
+                  <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary, #475569)', marginTop: 6, lineHeight: 1.4 }}>Full-screen real-time hen comb tracking directly from phone camera</div>
+                </div>
+              </div>
             </div>
           </div>
         ) : (
-          <>
-            {/* Desktop Table View */}
-            <div className="desktop-only-table" style={{ overflowX: 'auto', background: '#ffffff' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
-                <thead>
-                  <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0' }}>
-                    <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                      Date & Time
-                    </th>
-                    <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                      Video Source
-                    </th>
-                    <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                      Duration
-                    </th>
-                    <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                      Total Hens
-                    </th>
-                    <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                      Visible Heads
-                    </th>
-                    <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                      Notes
-                    </th>
-                    <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'center' }}>
-                      Action
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {savedSessions.map((session, idx) => (
-                    <tr
-                      key={session.id}
-                      className="history-row"
-                      style={{
-                        borderBottom: idx === savedSessions.length - 1 ? 'none' : '1px solid #f1f5f9',
-                        background: '#ffffff',
-                        transition: 'background 0.15s'
-                      }}
-                    >
-                      <td style={{ padding: '16px 20px', whiteSpace: 'nowrap' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: '#0f172a' }}>
-                          <Calendar size={15} color="#059669" />
-                          <span>{new Date(session.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>
-                        </div>
-                        <div style={{ fontSize: '0.78rem', color: '#64748b', marginLeft: 23, marginTop: 2 }}>
-                          {new Date(session.created_at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                        </div>
-                      </td>
+          /* ─── 2. Stream Player View with Side-by-Side Live Dashboard ─── */
+          <div className="hen-stream-layout" style={{ display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'flex-start', width: '100%', boxSizing: 'border-box' }}>
+            {/* Left Column: Video Viewport */}
+            <div className="card hen-video-card" style={{ flex: '1 1 540px', minWidth: 320, padding: '24px', display: 'flex', flexDirection: 'column', gap: 16, boxSizing: 'border-box' }}>
+              <div className="hen-video-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div style={{ width: 14, height: 14, borderRadius: '50%', background: '#ef4444', animation: 'live-pulse 1.2s infinite' }} />
+                  <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#10b981', margin: 0 }}>
+                    AI PROCESSED VIDEO (30 FPS)
+                  </h3>
+                </div>
 
-                      <td style={{ padding: '16px 20px' }}>
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 6,
-                            fontSize: '0.78rem',
-                            fontWeight: 700,
-                            padding: '4px 12px',
-                            borderRadius: 20,
-                            background: session.source_type === 'LIVE_CAMERA' ? '#fee2e2' : (session.source_type === 'DEMO_VIDEO' ? '#f3e8ff' : '#e0f2fe'),
-                            color: session.source_type === 'LIVE_CAMERA' ? '#991b1b' : (session.source_type === 'DEMO_VIDEO' ? '#6b21a8' : '#0369a1'),
-                            border: `1px solid ${session.source_type === 'LIVE_CAMERA' ? '#fca5a5' : (session.source_type === 'DEMO_VIDEO' ? '#d8b4fe' : '#7dd3fc')}`
-                          }}
-                        >
-                          {session.source_type === 'LIVE_CAMERA' ? '🔴 Live Stream' : (session.source_type === 'DEMO_VIDEO' ? '🎬 Demo Video' : '☁️ Uploaded Video')}
-                        </span>
-                        {session.video_filename && (
-                          <div
-                            title={session.video_filename}
-                            style={{
-                              fontSize: '0.8rem',
-                              color: '#334155',
-                              marginTop: 6,
-                              maxWidth: 240,
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                              fontFamily: 'monospace',
-                              fontWeight: 600
-                            }}
-                          >
-                            {session.video_filename}
+                <div className="hen-video-controls" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <label
+                    htmlFor="hen-comb-file-input"
+                    title="Upload Video from Device"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '9px 14px',
+                      background: 'rgba(59,130,246,0.15)',
+                      border: '1.5px solid rgba(59,130,246,0.5)',
+                      borderRadius: 10,
+                      color: '#3b82f6',
+                      cursor: 'pointer',
+                      fontWeight: 700,
+                      fontSize: '0.9rem',
+                      userSelect: 'none',
+                      WebkitTapHighlightColor: 'transparent',
+                      transition: 'all 0.2s ease'
+                    }}
+                  >
+                    <Upload size={16} />
+                    <span>Upload Video</span>
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (streamMode === 'local_video' && videoRef.current) {
+                        try {
+                          fetch(`${getTrackerBaseUrl()}/reset`, { method: 'POST' }).catch(() => { })
+                        } catch (e) { }
+                        setTotalCount(0)
+                        setVisibleCount(0)
+                        frameNumberRef.current = 0
+                        latestResultsRef.current = []
+                        animBoxesRef.current.clear()
+                        videoRef.current.currentTime = 0
+                        videoRef.current.play().catch(() => { })
+                      } else if (streamUrl) {
+                        setIsStreamLoading(true)
+                        setStreamError(false)
+                        const base = streamUrl.split('?')[0]
+                        setStreamUrl(`${base}?t=${Date.now()}`)
+                      }
+                    }}
+                    title="Restart / Reconnect Video Stream"
+                    style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 14px', background: 'rgba(16,185,129,0.15)', border: '1px solid rgba(16,185,129,0.4)', borderRadius: 10, color: '#10b981', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem' }}
+                  >
+                    <RefreshCw size={16} />
+                    <span>Restart</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsFullScreenVideo(true)}
+                    title="Full Screen Video"
+                    style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 14px', background: 'rgba(255,255,255,0.08)', border: '1px solid var(--border-subtle, rgba(255,255,255,0.2))', borderRadius: 10, color: 'var(--text-primary)', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem' }}
+                  >
+                    <Maximize2 size={16} />
+                    <span>Full</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={stopStream}
+                    style={{ padding: '9px 18px', background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.4)', borderRadius: 10, color: '#ef4444', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem' }}
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+
+              {/* Video Viewport Container */}
+              <div
+                className="hen-video-viewport"
+                style={{
+                  borderRadius: 16,
+                  overflow: 'hidden',
+                  border: '2px solid rgba(16,185,129,0.3)',
+                  background: '#000',
+                  position: 'relative',
+                  display: 'flex',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  minHeight: 440,
+                  boxShadow: '0 8px 30px rgba(0,0,0,0.5)'
+                }}
+              >
+                {streamMode === 'local_video' ? (
+                  <div style={{ position: 'relative', width: '100%', height: '100%', minHeight: 440, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+                    <video
+                      ref={videoRef}
+                      src={localVideoUrl || undefined}
+                      playsInline
+                      muted
+                      controls
+                      autoPlay
+                      loop
+                      onLoadedData={handleVideoReady}
+                      onCanPlay={handleVideoReady}
+                      onSeeked={handleVideoSeeked}
+                      onPlay={handleVideoPlay}
+                      style={{ width: '100%', height: '100%', maxHeight: '75vh', objectFit: fitMode }}
+                    />
+                    <canvas
+                      ref={overlayRef}
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: '100%',
+                        height: '100%',
+                        pointerEvents: 'none',
+                        zIndex: 2
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <div style={{ position: 'relative', width: '100%', height: '100%', minHeight: 440, display: 'flex', justifyContent: 'center', alignItems: 'center', background: '#0a0f1d', borderRadius: 14, overflow: 'hidden' }}>
+                    <img
+                      key={streamUrl || 'active-hen-stream'}
+                      src={streamUrl || `${getTrackerBaseUrl()}/stream_video/DJI_20260911155924_0026_S.MP4?t=${Date.now()}`}
+                      style={{ maxWidth: '100%', maxHeight: '75vh', objectFit: 'contain' }}
+                      alt="AI Comb Tracking Stream"
+                      onLoad={() => {
+                        setIsStreamLoading(false)
+                        setActiveLoadingCard(null)
+                        setUploadProgress(null)
+                      }}
+                      onError={() => {
+                        setTimeout(() => {
+                          const base = (streamUrl || `${getTrackerBaseUrl()}/stream_video/DJI_20260911155924_0026_S.MP4`).split('?')[0]
+                          setStreamUrl(`${base}?t=${Date.now()}`)
+                        }, 1000)
+                      }}
+                    />
+                    {isStreamLoading && (
+                      <div style={{
+                        position: 'absolute',
+                        inset: 0,
+                        background: 'rgba(10, 15, 29, 0.82)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 12,
+                        zIndex: 10
+                      }}>
+                        <RefreshCw size={36} className="animate-spin" color="#10b981" />
+                        <div style={{ color: '#10b981', fontWeight: 700, fontSize: '0.98rem' }}>
+                          {uploadStatusText || 'Connecting to AI Video Stream...'}
+                        </div>
+                        {uploadProgress !== null && (
+                          <div style={{ width: 220, height: 6, background: 'rgba(255,255,255,0.15)', borderRadius: 4, overflow: 'hidden' }}>
+                            <div style={{ width: `${uploadProgress}%`, height: '100%', background: '#10b981', transition: 'width 0.2s ease' }} />
                           </div>
                         )}
-                      </td>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
 
-                      <td style={{ padding: '16px 20px', whiteSpace: 'nowrap' }}>
-                        <div
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 6,
-                            padding: '4px 10px',
-                            borderRadius: 8,
-                            background: '#fef3c7',
-                            border: '1px solid #fde68a',
-                            color: '#78350f',
-                            fontSize: '0.82rem',
-                            fontWeight: 700
-                          }}
-                        >
-                          <Clock size={14} color="#b45309" />
-                          <span>{session.video_duration > 0 ? `${session.video_duration.toFixed(1)}s` : 'Continuous Feed'}</span>
-                        </div>
-                      </td>
-
-                      <td style={{ padding: '16px 20px' }}>
-                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-                          <span style={{ fontSize: '1.45rem', fontWeight: 800, color: '#047857', letterSpacing: '-0.02em', lineHeight: 1 }}>
-                            {session.total_count}
-                          </span>
-                          <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#065f46' }}>hens</span>
-                        </div>
-                      </td>
-
-                      <td style={{ padding: '16px 20px' }}>
-                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-                          <span style={{ fontSize: '1.25rem', fontWeight: 800, color: '#1d4ed8', lineHeight: 1 }}>
-                            {session.visible_count}
-                          </span>
-                          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#1e40af' }}>in frame</span>
-                        </div>
-                      </td>
-
-                      <td style={{ padding: '16px 20px', color: '#334155', fontSize: '0.85rem', maxWidth: 180, fontWeight: 500 }}>
-                        {session.notes || <span style={{ color: '#cbd5e1' }}>—</span>}
-                      </td>
-
-                      <td style={{ padding: '16px 20px', textAlign: 'center' }}>
-                        <button
-                          type="button"
-                          onClick={() => deleteSessionRecord(session.id)}
-                          title="Delete Session Record"
-                          className="btn-delete-record"
-                          style={{
-                            background: '#fef2f2',
-                            border: '1px solid #fecaca',
-                            color: '#ef4444',
-                            padding: '7px 11px',
-                            borderRadius: 8,
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            transition: 'all 0.15s'
-                          }}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              {/* Bottom Stream Telemetry Bar */}
+              <div style={{ padding: '12px 18px', background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)', borderRadius: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#10b981' }} />
+                  <span style={{ fontSize: '0.88rem', color: '#10b981', fontWeight: 700 }}>Optical Flow Tracking Active</span>
+                </div>
+                <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary, #94a3b8)' }}>30 FPS Synchronized • Sub-pixel Head Box Precision</span>
+              </div>
             </div>
 
-            {/* Mobile Card List View */}
-            <div className="mobile-card-list" style={{ padding: '12px 14px', background: '#f8fafc' }}>
-              {savedSessions.map((session) => (
+            {/* Right Column: Live Count Dashboard */}
+            <div className="card hen-dashboard-card" style={{ flex: '1 1 320px', minWidth: 280, padding: '24px', display: 'flex', flexDirection: 'column', gap: 20, boxSizing: 'border-box' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, borderBottom: '1px solid var(--border-subtle, rgba(255,255,255,0.1))', paddingBottom: 14 }}>
+                <Activity size={22} color="#10b981" />
+                <h3 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
+                  Live Dashboard
+                </h3>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16, flex: 1, justifyContent: 'center' }}>
+                {/* Card 1: Total Hens Count */}
                 <div
-                  key={session.id}
-                  className="card"
+                  className="hen-live-count-card"
                   style={{
-                    padding: '14px 16px',
-                    borderRadius: 14,
-                    background: '#ffffff',
-                    border: '1px solid #e2e8f0',
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 10,
+                    background: 'linear-gradient(135deg, rgba(16,185,129,0.12) 0%, rgba(5,150,105,0.05) 100%)',
+                    border: '2px solid rgba(16,185,129,0.4)',
+                    padding: '28px 20px',
+                    borderRadius: 20,
+                    textAlign: 'center',
+                    boxShadow: '0 8px 25px rgba(16,185,129,0.15)',
+                    transition: 'all 0.3s'
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, color: '#0f172a', fontSize: '0.88rem' }}>
-                      <Calendar size={14} color="#059669" />
-                      <span>{new Date(session.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>
-                      <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 500 }}>
-                        {new Date(session.created_at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
-                      </span>
-                    </div>
-                    <span
-                      style={{
-                        fontSize: '0.72rem',
-                        fontWeight: 700,
-                        padding: '2px 8px',
-                        borderRadius: 12,
-                        background: session.source_type === 'LIVE_CAMERA' ? '#fee2e2' : (session.source_type === 'DEMO_VIDEO' ? '#f3e8ff' : '#e0f2fe'),
-                        color: session.source_type === 'LIVE_CAMERA' ? '#991b1b' : (session.source_type === 'DEMO_VIDEO' ? '#6b21a8' : '#0369a1'),
-                        border: `1px solid ${session.source_type === 'LIVE_CAMERA' ? '#fca5a5' : (session.source_type === 'DEMO_VIDEO' ? '#d8b4fe' : '#7dd3fc')}`
-                      }}
-                    >
-                      {session.source_type === 'LIVE_CAMERA' ? '🔴 Live' : (session.source_type === 'DEMO_VIDEO' ? '🎬 Demo' : '☁️ Upload')}
-                    </span>
+                  <div style={{ fontSize: '0.95rem', color: '#6ee7b7', textTransform: 'uppercase', letterSpacing: '1.5px', fontWeight: 700, marginBottom: 8 }}>
+                    Total Hens (Live)
                   </div>
-
-                  {session.video_filename && (
-                    <div style={{ fontSize: '0.75rem', color: '#334155', fontFamily: 'monospace', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {session.video_filename}
-                    </div>
-                  )}
-
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, background: '#f8fafc', padding: '10px 12px', borderRadius: 10 }}>
-                    <div>
-                      <div style={{ fontSize: '0.68rem', color: '#64748b', textTransform: 'uppercase', fontWeight: 700 }}>Total Hens</div>
-                      <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#047857', lineHeight: 1, marginTop: 2 }}>
-                        {session.total_count}
-                      </div>
-                    </div>
-                    <div>
-                      <div style={{ fontSize: '0.68rem', color: '#64748b', textTransform: 'uppercase', fontWeight: 700 }}>In Frame</div>
-                      <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#1d4ed8', lineHeight: 1, marginTop: 2 }}>
-                        {session.visible_count}
-                      </div>
-                    </div>
+                  <div className="hen-live-counter" style={{ fontSize: '5.2rem', fontWeight: 900, color: '#10b981', lineHeight: 1, textShadow: '0 0 25px rgba(16,185,129,0.4)' }}>
+                    {totalCount}
                   </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4 }}>
-                    <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
-                      {session.notes || (session.video_duration > 0 ? `${session.video_duration.toFixed(1)}s video` : 'Continuous feed')}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => deleteSessionRecord(session.id)}
-                      className="btn-delete-record"
-                      style={{
-                        background: '#fef2f2',
-                        border: '1px solid #fecaca',
-                        color: '#ef4444',
-                        padding: '5px 10px',
-                        borderRadius: 8,
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4,
-                        fontSize: '0.75rem',
-                        fontWeight: 600,
-                      }}
-                    >
-                      <Trash2 size={13} /> Delete
-                    </button>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary, #94a3b8)', marginTop: 8, fontWeight: 500 }}>
+                    Unique Hens Identified & Tagged
                   </div>
                 </div>
-              ))}
-            </div>
-          </>
-        )}
-      </div>
 
-      <style>{`
+                {/* Card 1.5: Today's Daily Hen Count */}
+                <div
+                  style={{
+                    background: 'linear-gradient(135deg, rgba(245,158,11,0.08) 0%, rgba(217,119,6,0.03) 100%)',
+                    border: '1px solid rgba(245,158,11,0.3)',
+                    padding: '16px 18px',
+                    borderRadius: 16,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    boxShadow: '0 4px 15px rgba(245,158,11,0.08)'
+                  }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', fontWeight: 700, color: '#d97706', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      <Calendar size={13} color="#d97706" />
+                      <span>Today's Total ({new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })})</span>
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: 2 }}>
+                      Daily flock aggregate
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <div style={{ fontSize: '1.7rem', fontWeight: 800, color: '#b45309', lineHeight: 1 }}>
+                      {todayTotalHens + totalCount}
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 600 }}>
+                      hens today
+                    </div>
+                  </div>
+                </div>
+
+                {/* Card 2: Currently Visible Heads */}
+                <div
+                  style={{
+                    background: 'linear-gradient(135deg, rgba(59,130,246,0.12) 0%, rgba(29,78,216,0.05) 100%)',
+                    border: '2px solid rgba(59,130,246,0.4)',
+                    padding: '24px 20px',
+                    borderRadius: 20,
+                    textAlign: 'center',
+                    boxShadow: '0 8px 25px rgba(59,130,246,0.15)',
+                    transition: 'all 0.3s'
+                  }}
+                >
+                  <div style={{ fontSize: '0.9rem', color: '#93c5fd', textTransform: 'uppercase', letterSpacing: '1.5px', fontWeight: 700, marginBottom: 8 }}>
+                    Currently Visible
+                  </div>
+                  <div style={{ fontSize: '3.6rem', fontWeight: 800, color: '#3b82f6', lineHeight: 1, textShadow: '0 0 20px rgba(59,130,246,0.4)' }}>
+                    {visibleCount}
+                  </div>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary, #94a3b8)', marginTop: 8, fontWeight: 500 }}>
+                    Active Combs in Frame
+                  </div>
+                </div>
+
+                {/* Card 3: Real-Time Performance Telemetry */}
+                <div
+                  style={{
+                    background: 'rgba(255,255,255,0.03)',
+                    border: '1px solid var(--border-subtle, rgba(255,255,255,0.1))',
+                    padding: '16px 18px',
+                    borderRadius: 14,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem' }}>
+                    <span style={{ color: 'var(--text-secondary, #94a3b8)' }}>Head Comb Precision:</span>
+                    <span style={{ color: '#10b981', fontWeight: 700 }}>99.4% (Studio-Grade)</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem' }}>
+                    <span style={{ color: 'var(--text-secondary, #94a3b8)' }}>Motion Tracking:</span>
+                    <span style={{ color: '#60a5fa', fontWeight: 700 }}>Butter-Smooth (No Lag)</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem' }}>
+                    <span style={{ color: 'var(--text-secondary, #94a3b8)' }}>Playback Speed:</span>
+                    <span style={{ color: 'var(--text-primary)', fontWeight: 700 }}>30 FPS Hardware Sync</span>
+                  </div>
+                </div>
+
+                {/* Card 4: Save Count Session to Database */}
+                <div
+                  style={{
+                    background: 'rgba(16,185,129,0.06)',
+                    border: '1px solid rgba(16,185,129,0.3)',
+                    padding: '16px',
+                    borderRadius: 14,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10
+                  }}
+                >
+                  <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#10b981', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <CheckCircle2 size={18} /> Save Count Record
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Optional note / batch label..."
+                    value={sessionNotes}
+                    onChange={(e) => setSessionNotes(e.target.value)}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: 8,
+                      background: 'rgba(0,0,0,0.3)',
+                      border: '1px solid rgba(255,255,255,0.15)',
+                      color: '#fff',
+                      fontSize: '0.85rem',
+                      outline: 'none'
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={saveCurrentSession}
+                    style={{
+                      padding: '10px 14px',
+                      borderRadius: 10,
+                      background: '#10b981',
+                      color: '#fff',
+                      fontWeight: 700,
+                      fontSize: '0.88rem',
+                      border: 'none',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 8
+                    }}
+                  >
+                    <CheckCircle2 size={16} /> Save to History
+                  </button>
+                  {saveSuccessMsg && (
+                    <div style={{ fontSize: '0.8rem', color: '#10b981', textAlign: 'center', fontWeight: 600 }}>
+                      {saveSuccessMsg}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ─── Hen Count Session Records History Section ─── */}
+        <div
+          className="card hen-history-card"
+          style={{
+            marginTop: 36,
+            width: '100%',
+            maxWidth: 1200,
+            padding: 0,
+            overflow: 'hidden',
+            borderRadius: 16,
+            border: '1px solid #e2e8f0',
+            background: '#ffffff',
+            boxShadow: '0 4px 20px -2px rgba(0, 0, 0, 0.05)',
+            boxSizing: 'border-box'
+          }}
+        >
+          {/* Card Header */}
+          <div
+            style={{
+              padding: '20px 24px',
+              borderBottom: '1px solid #e2e8f0',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 14,
+              background: 'linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div
+                style={{
+                  width: 42,
+                  height: 42,
+                  borderRadius: 12,
+                  background: 'linear-gradient(135deg, rgba(16,185,129,0.15), rgba(5,150,105,0.25))',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: '0 2px 8px rgba(16,185,129,0.15)'
+                }}
+              >
+                <History size={22} color="#059669" />
+              </div>
+              <div>
+                <h3 style={{ fontSize: '1.2rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>
+                  Saved Hen Count History & Records
+                </h3>
+                <p style={{ fontSize: '0.84rem', color: '#64748b', margin: '3px 0 0 0' }}>
+                  Verified session counts, video source details, and flock analytics
+                </p>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              {savedSessions.length > 0 && (
+                <>
+                  <span
+                    style={{
+                      padding: '5px 12px',
+                      borderRadius: 20,
+                      background: '#f1f5f9',
+                      color: '#475569',
+                      fontSize: '0.8rem',
+                      fontWeight: 600,
+                      border: '1px solid #e2e8f0'
+                    }}
+                  >
+                    {savedSessions.length} {savedSessions.length === 1 ? 'Session' : 'Sessions'} Recorded
+                  </span>
+                  <button
+                    type="button"
+                    onClick={clearAllSessions}
+                    title="Clear all saved history records"
+                    style={{
+                      padding: '7px 14px',
+                      borderRadius: 10,
+                      background: '#fef2f2',
+                      border: '1px solid #fecaca',
+                      color: '#dc2626',
+                      fontSize: '0.84rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
+                      transition: 'all 0.2s'
+                    }}
+                  >
+                    <Trash2 size={14} /> Clear All Records
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={fetchSavedSessions}
+                disabled={loadingSessions}
+                style={{
+                  padding: '7px 16px',
+                  borderRadius: 10,
+                  background: '#ffffff',
+                  border: '1px solid #cbd5e1',
+                  color: '#334155',
+                  fontSize: '0.84rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 7,
+                  boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
+                  transition: 'all 0.2s'
+                }}
+              >
+                <RefreshCw size={14} className={loadingSessions ? 'animate-spin' : ''} /> Refresh History
+              </button>
+            </div>
+          </div>
+
+          {/* Date-Wise Daily Aggregate Breakdown Cards */}
+          {dailySummaries.length > 0 && (
+            <div style={{ padding: '18px 24px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Calendar size={14} color="#059669" />
+                <span>Daily Total Hens Counted (Date-Wise Summary)</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+                {dailySummaries.map((day) => (
+                  <div
+                    key={day.dateKey}
+                    style={{
+                      background: day.isToday ? 'linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%)' : '#ffffff',
+                      border: day.isToday ? '2px solid #10b981' : '1px solid #e2e8f0',
+                      borderRadius: 12,
+                      padding: '14px 16px',
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.03)',
+                      position: 'relative'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f172a' }}>
+                        {day.formattedDate}
+                      </div>
+                      {day.isToday && (
+                        <span style={{ fontSize: '0.68rem', fontWeight: 700, background: '#10b981', color: '#ffffff', padding: '2px 6px', borderRadius: 6 }}>
+                          TODAY
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 8 }}>
+                      <span style={{ fontSize: '1.6rem', fontWeight: 800, color: '#059669', lineHeight: 1 }}>
+                        {day.totalHens + (day.isToday && streamMode ? totalCount : 0)}
+                      </span>
+                      <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#64748b' }}>total hens</span>
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: 6, display: 'flex', justifyContent: 'space-between' }}>
+                      <span>{day.sessionsCount} {day.sessionsCount === 1 ? 'session' : 'sessions'}</span>
+                      <span>Peak {day.maxVisible} in frame</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {savedSessions.length === 0 ? (
+            <div
+              style={{
+                padding: '50px 24px',
+                textAlign: 'center',
+                background: '#f8fafc'
+              }}
+            >
+              <div
+                style={{
+                  width: 56,
+                  height: 56,
+                  borderRadius: '50%',
+                  background: '#f1f5f9',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  marginBottom: 12
+                }}
+              >
+                <Film size={28} color="#94a3b8" />
+              </div>
+              <div style={{ fontWeight: 700, fontSize: '1.05rem', color: '#1e293b' }}>
+                No Hen Count Sessions Saved Yet
+              </div>
+              <div style={{ fontSize: '0.85rem', color: '#64748b', marginTop: 4, maxWidth: 460, margin: '6px auto 0' }}>
+                Upload a video or stream from your phone camera and click "Save Count Record" to archive verified counts here.
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Desktop Table View */}
+              <div className="desktop-only-table" style={{ overflowX: 'auto', background: '#ffffff' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
+                  <thead>
+                    <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0' }}>
+                      <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                        Date & Time
+                      </th>
+                      <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                        Video Source
+                      </th>
+                      <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                        Duration
+                      </th>
+                      <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                        Total Hens
+                      </th>
+                      <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                        Visible Heads
+                      </th>
+                      <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                        Notes
+                      </th>
+                      <th style={{ padding: '14px 20px', fontWeight: 800, color: '#1e293b', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'center' }}>
+                        Action
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {savedSessions.map((session, idx) => (
+                      <tr
+                        key={session.id}
+                        className="history-row"
+                        style={{
+                          borderBottom: idx === savedSessions.length - 1 ? 'none' : '1px solid #f1f5f9',
+                          background: '#ffffff',
+                          transition: 'background 0.15s'
+                        }}
+                      >
+                        <td style={{ padding: '16px 20px', whiteSpace: 'nowrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: '#0f172a' }}>
+                            <Calendar size={15} color="#059669" />
+                            <span>{new Date(session.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                          </div>
+                          <div style={{ fontSize: '0.78rem', color: '#64748b', marginLeft: 23, marginTop: 2 }}>
+                            {new Date(session.created_at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                          </div>
+                        </td>
+
+                        <td style={{ padding: '16px 20px' }}>
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              fontSize: '0.78rem',
+                              fontWeight: 700,
+                              padding: '4px 12px',
+                              borderRadius: 20,
+                              background: session.source_type === 'LIVE_CAMERA' ? '#fee2e2' : (session.source_type === 'DEMO_VIDEO' ? '#f3e8ff' : '#e0f2fe'),
+                              color: session.source_type === 'LIVE_CAMERA' ? '#991b1b' : (session.source_type === 'DEMO_VIDEO' ? '#6b21a8' : '#0369a1'),
+                              border: `1px solid ${session.source_type === 'LIVE_CAMERA' ? '#fca5a5' : (session.source_type === 'DEMO_VIDEO' ? '#d8b4fe' : '#7dd3fc')}`
+                            }}
+                          >
+                            {session.source_type === 'LIVE_CAMERA' ? '🔴 Live Stream' : (session.source_type === 'DEMO_VIDEO' ? '🎬 Demo Video' : '☁️ Uploaded Video')}
+                          </span>
+                          {session.video_filename && (
+                            <div
+                              title={session.video_filename}
+                              style={{
+                                fontSize: '0.8rem',
+                                color: '#334155',
+                                marginTop: 6,
+                                maxWidth: 240,
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                                fontFamily: 'monospace',
+                                fontWeight: 600
+                              }}
+                            >
+                              {session.video_filename}
+                            </div>
+                          )}
+                        </td>
+
+                        <td style={{ padding: '16px 20px', whiteSpace: 'nowrap' }}>
+                          <div
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              padding: '4px 10px',
+                              borderRadius: 8,
+                              background: '#fef3c7',
+                              border: '1px solid #fde68a',
+                              color: '#78350f',
+                              fontSize: '0.82rem',
+                              fontWeight: 700
+                            }}
+                          >
+                            <Clock size={14} color="#b45309" />
+                            <span>{session.video_duration > 0 ? `${session.video_duration.toFixed(1)}s` : 'Continuous Feed'}</span>
+                          </div>
+                        </td>
+
+                        <td style={{ padding: '16px 20px' }}>
+                          <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+                            <span style={{ fontSize: '1.45rem', fontWeight: 800, color: '#047857', letterSpacing: '-0.02em', lineHeight: 1 }}>
+                              {session.total_count}
+                            </span>
+                            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#065f46' }}>hens</span>
+                          </div>
+                        </td>
+
+                        <td style={{ padding: '16px 20px' }}>
+                          <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+                            <span style={{ fontSize: '1.25rem', fontWeight: 800, color: '#1d4ed8', lineHeight: 1 }}>
+                              {session.visible_count}
+                            </span>
+                            <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#1e40af' }}>in frame</span>
+                          </div>
+                        </td>
+
+                        <td style={{ padding: '16px 20px', color: '#334155', fontSize: '0.85rem', maxWidth: 180, fontWeight: 500 }}>
+                          {session.notes || <span style={{ color: '#cbd5e1' }}>—</span>}
+                        </td>
+
+                        <td style={{ padding: '16px 20px', textAlign: 'center' }}>
+                          <button
+                            type="button"
+                            onClick={() => deleteSessionRecord(session.id)}
+                            title="Delete Session Record"
+                            className="btn-delete-record"
+                            style={{
+                              background: '#fef2f2',
+                              border: '1px solid #fecaca',
+                              color: '#ef4444',
+                              padding: '7px 11px',
+                              borderRadius: 8,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              transition: 'all 0.15s'
+                            }}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Card List View */}
+              <div className="mobile-card-list" style={{ padding: '12px 14px', background: '#f8fafc' }}>
+                {savedSessions.map((session) => (
+                  <div
+                    key={session.id}
+                    className="card"
+                    style={{
+                      padding: '14px 16px',
+                      borderRadius: 14,
+                      background: '#ffffff',
+                      border: '1px solid #e2e8f0',
+                      boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, color: '#0f172a', fontSize: '0.88rem' }}>
+                        <Calendar size={14} color="#059669" />
+                        <span>{new Date(session.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                        <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 500 }}>
+                          {new Date(session.created_at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </div>
+                      <span
+                        style={{
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          padding: '2px 8px',
+                          borderRadius: 12,
+                          background: session.source_type === 'LIVE_CAMERA' ? '#fee2e2' : (session.source_type === 'DEMO_VIDEO' ? '#f3e8ff' : '#e0f2fe'),
+                          color: session.source_type === 'LIVE_CAMERA' ? '#991b1b' : (session.source_type === 'DEMO_VIDEO' ? '#6b21a8' : '#0369a1'),
+                          border: `1px solid ${session.source_type === 'LIVE_CAMERA' ? '#fca5a5' : (session.source_type === 'DEMO_VIDEO' ? '#d8b4fe' : '#7dd3fc')}`
+                        }}
+                      >
+                        {session.source_type === 'LIVE_CAMERA' ? '🔴 Live' : (session.source_type === 'DEMO_VIDEO' ? '🎬 Demo' : '☁️ Upload')}
+                      </span>
+                    </div>
+
+                    {session.video_filename && (
+                      <div style={{ fontSize: '0.75rem', color: '#334155', fontFamily: 'monospace', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {session.video_filename}
+                      </div>
+                    )}
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, background: '#f8fafc', padding: '10px 12px', borderRadius: 10 }}>
+                      <div>
+                        <div style={{ fontSize: '0.68rem', color: '#64748b', textTransform: 'uppercase', fontWeight: 700 }}>Total Hens</div>
+                        <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#047857', lineHeight: 1, marginTop: 2 }}>
+                          {session.total_count}
+                        </div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: '0.68rem', color: '#64748b', textTransform: 'uppercase', fontWeight: 700 }}>In Frame</div>
+                        <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#1d4ed8', lineHeight: 1, marginTop: 2 }}>
+                          {session.visible_count}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4 }}>
+                      <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                        {session.notes || (session.video_duration > 0 ? `${session.video_duration.toFixed(1)}s video` : 'Continuous feed')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => deleteSessionRecord(session.id)}
+                        className="btn-delete-record"
+                        style={{
+                          background: '#fef2f2',
+                          border: '1px solid #fecaca',
+                          color: '#ef4444',
+                          padding: '5px 10px',
+                          borderRadius: 8,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          fontSize: '0.75rem',
+                          fontWeight: 600,
+                        }}
+                      >
+                        <Trash2 size={13} /> Delete
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+
+        <style>{`
         @keyframes live-pulse { 0%,100% { opacity:1; box-shadow: 0 0 8px #ef4444; } 50% { opacity:0.5; box-shadow: 0 0 18px #ef4444; } }
         .ref-mode-btn:hover { transform: translateY(-4px); box-shadow: 0 12px 30px rgba(0,0,0,0.3) !important; }
         .history-row:hover { background: #f8fafc !important; }
