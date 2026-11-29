@@ -451,22 +451,37 @@ export default function HenCombTrackingPage() {
     setShowUploadChoiceModal(false)
     setErrorMsg(null)
     setStreamMode('video')
-    // Immediately clear previous (default demo) streamUrl so old MJPEG stream aborts cleanly and never bleeds back
-    setStreamUrl(null)
-    setIsStreamLoading(true)
-    setActiveLoadingCard('upload')
-    setUploadProgress(0)
-    setUploadStatusText(`Uploading ${file.name}... 0%`)
     setStreamError(false)
 
     // Reset counts on backend so new video starts fresh from 0
     const activeBackendUrl = getTrackerBaseUrl()
     try {
-      await fetch(`${activeBackendUrl}/reset`, { method: 'POST' }).catch(() => { })
+      fetch(`${activeBackendUrl}/reset`, { method: 'POST' }).catch(() => { })
     } catch (e) { }
     setTotalCount(0)
     setVisibleCount(0)
 
+    const rawName = file.name
+    const cleanName = rawName.replace(/[^a-zA-Z0-9_.-]/g, '_') || 'video.mp4'
+
+    // STEP 1: Direct Instant Check - if video already exists on server, start AI stream immediately with 0s loading!
+    try {
+      const checkResp = await fetch(`${activeBackendUrl}/check_video/${encodeURIComponent(cleanName)}`)
+      const checkData = await checkResp.json()
+      if (checkData?.exists && checkData?.filename) {
+        setCurrentSessionSource('UPLOADED_VIDEO')
+        setCurrentVideoFilename(checkData.filename)
+        setIsStreamLoading(false)
+        setActiveLoadingCard(null)
+        setUploadProgress(null)
+        setUploadStatusText(null)
+        setStreamUrl(`${activeBackendUrl}/stream_video/${encodeURIComponent(checkData.filename)}?t=${Date.now()}`)
+        if (fileInputRef.current) fileInputRef.current.value = ''
+        return
+      }
+    } catch (_) { }
+
+    // STEP 2: If new file, upload seamlessly in background without any intrusive loading screen
     try {
       const formData = new FormData()
       formData.append('file', file)
@@ -474,14 +489,6 @@ export default function HenCombTrackingPage() {
       const uploadData = await new Promise<{ success: boolean; filename: string }>((resolve, reject) => {
         const xhr = new XMLHttpRequest()
         xhrRef.current = xhr
-
-        xhr.upload.onprogress = (ev) => {
-          if (ev.lengthComputable) {
-            const pct = Math.round((ev.loaded / ev.total) * 100)
-            setUploadProgress(pct)
-            setUploadStatusText(`Uploading ${file.name}... ${pct}%`)
-          }
-        }
 
         xhr.onload = () => {
           xhrRef.current = null
@@ -506,43 +513,17 @@ export default function HenCombTrackingPage() {
         xhr.send(formData)
       })
 
-      const targetFilename = uploadData?.filename || file.name.replace(/[^a-zA-Z0-9_.-]/g, '_') || 'video.mp4'
-
-      setUploadStatusText('Verifying uploaded video on server...')
-      setUploadProgress(100)
-
+      const targetFilename = uploadData?.filename || cleanName
       setCurrentSessionSource('UPLOADED_VIDEO')
       setCurrentVideoFilename(targetFilename)
 
-      // Poll /check_video until uploaded file is confirmed on server (max 15s), then start stream
-      let finalFilename = targetFilename
-      for (let attempt = 0; attempt < 30; attempt++) {
-        try {
-          const checkResp = await fetch(`${activeBackendUrl}/check_video/${encodeURIComponent(targetFilename)}`)
-          const checkData = await checkResp.json()
-          if (checkData?.exists && checkData?.filename) {
-            finalFilename = checkData.filename
-            break
-          }
-        } catch (_) { }
-        await new Promise(r => setTimeout(r, 500))
-        setUploadStatusText(`Preparing AI detection stream... (${Math.round((attempt + 1) * 0.5)}s)`)
-      }
-
-      setCurrentVideoFilename(finalFilename)
-      setUploadStatusText('Starting AI Hen Comb Detection...')
-      setTotalCount(0)
-      setVisibleCount(0)
-
-      // Start MJPEG stream strictly for the newly uploaded file (never the default demo)
-      setStreamUrl(`${activeBackendUrl}/stream_video/${encodeURIComponent(finalFilename)}?t=${Date.now()}`)
-
-      // Clear upload progress immediately so UI transitions to stream
-      setTimeout(() => {
-        setActiveLoadingCard(null)
-        setUploadProgress(null)
-        if (fileInputRef.current) fileInputRef.current.value = ''
-      }, 500)
+      // Start stream immediately for the newly uploaded file
+      setIsStreamLoading(false)
+      setActiveLoadingCard(null)
+      setUploadProgress(null)
+      setUploadStatusText(null)
+      setStreamUrl(`${activeBackendUrl}/stream_video/${encodeURIComponent(targetFilename)}?t=${Date.now()}`)
+      if (fileInputRef.current) fileInputRef.current.value = ''
     } catch (err: any) {
       console.error('Video upload error:', err)
       setIsStreamLoading(false)
@@ -2490,27 +2471,25 @@ export default function HenCombTrackingPage() {
                         }}
                       />
                     ) : null}
-                    {isStreamLoading && (
+                    {uploadStatusText && (
                       <div style={{
                         position: 'absolute',
-                        inset: 0,
-                        background: '#0a0f1d',
+                        top: 14,
+                        right: 14,
+                        background: 'rgba(10, 15, 29, 0.85)',
+                        border: '1px solid #10b981',
+                        borderRadius: 20,
+                        padding: '6px 14px',
                         display: 'flex',
-                        flexDirection: 'column',
                         alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 12,
-                        zIndex: 10
+                        gap: 8,
+                        zIndex: 10,
+                        fontSize: '0.82rem',
+                        color: '#10b981',
+                        fontWeight: 600
                       }}>
-                        <RefreshCw size={36} className="animate-spin" color="#10b981" />
-                        <div style={{ color: '#10b981', fontWeight: 700, fontSize: '0.98rem' }}>
-                          {uploadStatusText || 'Connecting to AI Video Stream...'}
-                        </div>
-                        {uploadProgress !== null && (
-                          <div style={{ width: 220, height: 6, background: 'rgba(255,255,255,0.15)', borderRadius: 4, overflow: 'hidden' }}>
-                            <div style={{ width: `${uploadProgress}%`, height: '100%', background: '#10b981', transition: 'width 0.2s ease' }} />
-                          </div>
-                        )}
+                        <RefreshCw size={14} className="animate-spin" color="#10b981" />
+                        <span>{uploadStatusText}</span>
                       </div>
                     )}
                   </div>
