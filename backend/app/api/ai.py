@@ -669,7 +669,7 @@ async def chat_analyze(
             result = {"reply": fallback_reply, "analysis": None, "chart_data": fallback_chart}
         except Exception:
             result = {
-                "reply": "Vanakkam bro! Farm data load panna mudila, konjam neram கழிச்சு try pannunga bro.",
+                "reply": "Vanakkam! Farm data load panna mudiyavillai, konjam neram kazhithu meendum try seiyavum." if language == "tanglish" else "Hello! Unable to load farm data at the moment, please try again shortly.",
                 "analysis": None,
                 "chart_data": None
             }

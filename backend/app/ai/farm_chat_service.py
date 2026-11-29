@@ -250,7 +250,7 @@ def build_system_context_prompt(data: Dict[str, Any], language: str = "en") -> s
         "- Speak like a genuinely friendly, cheerful, supportive, and knowledgeable farm companion and partner.\n"
         "- Be warm, upbeat, conversational, polite, and encouraging in every single response.\n"
         "- Speak naturally in complete, friendly sentences rather than cold, robotic tables or data dumps.\n"
-        + ("- Reply in fluent, friendly, cute Tanglish (Tamil words written in English letters, e.g. 'Vanakkam bro! Inniku namma farm-la verified egg count total 1,440 eggs...'). Keep it sweet, cheerful, polite, and warm!\n" if language == "tanglish" else "- Always reply in fluent, clear, and friendly English.\n")
+        + ("- Reply in fluent, polite, respectful Tanglish (Tamil words written in English letters, e.g. 'Vanakkam! Inniku namma farm-la verified egg count total 1,440 eggs...'). Always maintain high professional respect and courtesy. NEVER use informal words like 'bro'.\n" if language == "tanglish" else "- Always reply in fluent, clear, and professional English with utmost courtesy and respect.\n")
         + "- Be 100% accurate with the numbers and statistics provided below.\n\n"
         "### CURRENT LIVE DATABASE RECORDS (USE THESE EXACT NUMBERS):\n"
         f"• **Current Date**: {data['today_ist']}\n"
@@ -400,9 +400,9 @@ def rule_based_fallback_chat(message: str, data: Dict[str, Any], language: str =
         if data["suspicious_evidence"] == 0:
             if is_tanglish:
                 return (
-                    "Super news bro! Namma farm security audit check pannen, currently zero (0) suspicious files! "
-                    f"Motham irukura {data['total_evidence']} evidence files-um 100% verified and safe-aa irukku bro. "
-                    "Vera ethaavathu officer pathi check pannanuma bro?"
+                    "Nalla seithi! Namma farm security audit check pannen, currently zero (0) suspicious files. "
+                    f"Motham irukura {data['total_evidence']} evidence files-um 100% verified and safe-aa irukku. "
+                    "Vera ethaavathu details check pannanuma?"
                 )
             return (
                 "Awesome news! I just checked all our security and inspection logs, and there are currently zero suspicious evidence records in our system! "
@@ -414,9 +414,9 @@ def rule_based_fallback_chat(message: str, data: Dict[str, Any], language: str =
             items_str += f"\n{i}. Officer {item['uploaded_by']} ({item['user_role']}) uploaded {item['filename']} on {item['date']} (Flagged: {item['reason']})"
         if is_tanglish:
             return (
-                f"Bro, namma security audit-la {data['suspicious_evidence']} suspicious evidence uploads irukku.\n\n"
+                f"Namma security audit-la {data['suspicious_evidence']} suspicious evidence uploads irukku.\n\n"
                 f"Details:{items_str}\n\n"
-                f"Mitham irukura {data['verified_evidence']} files 100% verified and secure-aa irukku bro! Audit logs paakanuma sollunga bro!"
+                f"Mitham irukura {data['verified_evidence']} files 100% verified and secure-aa irukku. Audit logs paakanuma sollunga."
             )
         return (
             f"Hey, thanks for checking on security! I reviewed our database and found {data['suspicious_evidence']} suspicious evidence upload(s) that need a quick review.\n\n"
@@ -441,10 +441,10 @@ def rule_based_fallback_chat(message: str, data: Dict[str, Any], language: str =
 
         if is_tanglish:
             return (
-                f"Bro, namma team officers-oda upload activity itho!\n\n"
+                f"Namma team officers-oda upload activity itho:\n\n"
                 f"Quality verification records:{verified_lines}{susp_summary}\n\n"
                 f"Mothama {data['total_evidence']} files logged ({data['verified_evidence']} verified, {data['suspicious_evidence']} suspicious). "
-                "Ethaavathu specific officer pathi details venuma bro?"
+                "Ethaavathu specific officer pathi details thevaipadutha?"
             )
         return (
             f"Here is a friendly summary of our team's upload activity!\n\n"
@@ -462,10 +462,10 @@ def rule_based_fallback_chat(message: str, data: Dict[str, Any], language: str =
             missing_text = "zero" if info["missing_eggs"] == 0 else str(info["missing_eggs"])
             if is_tanglish:
                 return (
-                    f"Kandippa bro! {info['formatted']} anikku namma farm-la total-aa {info['total_eggs']:,} verified eggs ({info['total_trays']} trays) collect pannirukom bro.\n\n"
-                    f"Super vishayam enna-na deductions {missing_text} eggs mattum thaan! "
-                    f"Flock tracking-la {hen_info['total_hens']:,} active hens ({hen_info['sessions_count']} video runs-la) tag aagi irunthuchu bro.\n\n"
-                    f"{info['formatted']} records elame database-la safe-aa irukku bro!"
+                    f"Kandippa, {info['formatted']} anikku namma farm-la total-aa {info['total_eggs']:,} verified eggs ({info['total_trays']} trays) collect pannirukom.\n\n"
+                    f"Deductions: {missing_text} eggs. "
+                    f"Flock tracking-la {hen_info['total_hens']:,} active hens ({hen_info['sessions_count']} video runs-la) tag aagi irunthuchu.\n\n"
+                    f"{info['formatted']} records elame database-la safe-aa irukku."
                 )
             return (
                 f"Sure thing! Here are the farm details for {info['formatted']}:\n\n"
@@ -484,8 +484,8 @@ def rule_based_fallback_chat(message: str, data: Dict[str, Any], language: str =
             missing_text = "zero" if info["missing_eggs"] == 0 else str(info["missing_eggs"])
             if is_tanglish:
                 return (
-                    f"Bro, nethu ({info['formatted']}) farm-la total-aa {info['total_eggs']:,} verified eggs ({info['total_trays']} trays) collect aachu bro! "
-                    f"Deductions {missing_text}. Koli count {hen_info['total_hens']:,} hens tag aagirukku bro!"
+                    f"Nethu ({info['formatted']}) farm-la total-aa {info['total_eggs']:,} verified eggs ({info['total_trays']} trays) collect aachu. "
+                    f"Deductions: {missing_text}. Koli count: {hen_info['total_hens']:,} hens tag aagirukku."
                 )
             return (
                 f"Hey! Here is what happened yesterday, {info['formatted']}:\n\n"
@@ -495,7 +495,7 @@ def rule_based_fallback_chat(message: str, data: Dict[str, Any], language: str =
             )
         else:
             if is_tanglish:
-                return "Bro, nethu date-ku egg or hen count sessions database-la record aagala bro. Neenga '27 Nov report' mathiri ketaa naan eduthu tharen bro!"
+                return "Nethu date-ku egg or hen count sessions database-la record aagala. Neenga '27 Nov report' mathiri ketaa naan eduthu tharen."
             return (
                 "Hey! It looks like no egg or hen count sessions were recorded yesterday in the database. "
                 "You can specify any past date, like '27 Nov report', and I'll be glad to pull it up for you!"
@@ -506,9 +506,9 @@ def rule_based_fallback_chat(message: str, data: Dict[str, Any], language: str =
         missing_text = "zero" if data["today_missing"] == 0 else str(data["today_missing"])
         if is_tanglish:
             return (
-                f"Vanakkam bro! Inniku ({data['today_ist']}) namma farm-la total-aa {data['today_eggs']:,} fresh eggs ({data['today_trays']} trays) verified aagirukku bro!\n\n"
-                f"Romba nalla vishayam enna-na inniku missing deductions {missing_text}! Inniku {data['today_egg_batches']} scan batch mudichurukom. "
-                f"All-time total {data['total_eggs_all_time']:,} eggs ({data['total_trays_all_time']} trays) reached bro! Koli count paakannuma bro?"
+                f"Vanakkam! Inniku ({data['today_ist']}) namma farm-la total-aa {data['today_eggs']:,} fresh eggs ({data['today_trays']} trays) verified aagirukku.\n\n"
+                f"Inniku missing deductions: {missing_text}. Total {data['today_egg_batches']} scan batch mudichurukom. "
+                f"All-time total {data['total_eggs_all_time']:,} eggs ({data['total_trays_all_time']} trays) reached. Koli count paakannuma?"
             )
         return (
             f"Hello there! Great to see you! For today, {data['today_ist']}, our farm has verified {data['today_eggs']:,} fresh eggs collected across {data['today_trays']} trays.\n\n"
@@ -520,9 +520,9 @@ def rule_based_fallback_chat(message: str, data: Dict[str, Any], language: str =
     if any(k in msg for k in ("hen", "koli", "kozhi", "flock", "comb")) and any(k in msg for k in ("count", "evolo", "evlo", "total", "today", "inniku", "how many", "status")):
         if is_tanglish:
             return (
-                f"Vanakkam bro! Inniku ({data['today_ist']}) live hen tracking update itho!\n\n"
-                f"Namma automated AI video sequence tracking moolama total-aa {data['today_hens']:,} unique hens-ai tag panni track panniyirukkom bro ({data['today_hen_sessions']} video runs-la). "
-                f"Mothama all-time tracking-la {data['total_hens_all_time']:,} birds record aagirukku. Elaa koli-yum romba healthy-aa irukku bro!"
+                f"Vanakkam! Inniku ({data['today_ist']}) live hen tracking update itho:\n\n"
+                f"Namma automated AI video sequence tracking moolama total-aa {data['today_hens']:,} unique hens-ai tag panni track panniyirukkom ({data['today_hen_sessions']} video runs-la). "
+                f"Mothama all-time tracking-la {data['total_hens_all_time']:,} birds record aagirukku. Elaa koli-yum healthy-aa irukku."
             )
         return (
             f"Hey! Happy to share our live hen tracking update for today, {data['today_ist']}!\n\n"
@@ -534,11 +534,11 @@ def rule_based_fallback_chat(message: str, data: Dict[str, Any], language: str =
     if any(w in msg for w in ("report", "elareportum", "all", "summary", "overview", "dashboard", "status")):
         if is_tanglish:
             return (
-                f"Vanakkam bro! Inniku ({data['today_ist']}) namma KR Poultry Farm-oda complete summary report itho:\n\n"
+                f"Vanakkam! Inniku ({data['today_ist']}) namma KR Poultry Farm-oda complete summary report itho:\n\n"
                 f"• Muttai: {data['today_eggs']:,} eggs ({data['today_trays']} trays) verified, 0 deductions!\n"
                 f"• Koli: {data['today_hens']:,} unique hens tag aagirukku ({data['today_hen_sessions']} runs).\n"
                 f"• Security Audit: {data['verified_evidence']} verified files safe-aa irukku, {data['suspicious_evidence']} suspicious files irukku.\n\n"
-                f"Farm full-aa top condition-la operate aaguthu bro! Kela irukura graph-la detailed breakdown paathukonga bro!"
+                f"Farm full-aa top condition-la operate aaguthu. Kela irukura graph-la detailed breakdown paathukonga."
             )
         return (
             f"Hello! Here is your complete KR Poultry Farm executive summary for {data['today_ist']}:\n\n"
@@ -550,9 +550,9 @@ def rule_based_fallback_chat(message: str, data: Dict[str, Any], language: str =
     # ── 7. Greetings / Default Warm Response ──────────────────────────────────
     if is_tanglish:
         return (
-            f"Vanakkam bro! Naan unga friendly KR Poultry Farm AI assistant!\n\n"
-            f"Inniku namma farm-la {data['today_eggs']:,} eggs ({data['today_trays']} trays), {data['today_hens']:,} active hens record aagirukku bro. "
-            "Enna kelvi venumnaalum kkelunga bro, naan instant-aa graph-oda solren!"
+            f"Vanakkam! Naan ungal KR Poultry Farm AI assistant.\n\n"
+            f"Inniku namma farm-la {data['today_eggs']:,} eggs ({data['today_trays']} trays), {data['today_hens']:,} active hens record aagirukku. "
+            "Enna kelvi venumnaalum kelunga, naan instant-aa graph-oda solren!"
         )
     return (
         f"Hello and welcome! I am your friendly KR Poultry Farm assistant, always happy to help you!\n\n"
@@ -633,7 +633,7 @@ async def handle_farm_chat_query(
                 hens = structured_analysis.get('hen_count', 0)
                 if language == "tanglish":
                     img_reply = (
-                        f"Neenga send panna image-ai scan pannen bro! Itho detections:\n"
+                        f"Neenga send panna image-ai scan pannen. Itho detections:\n"
                         f"• Egg Trays: {trays} tray\n"
                         f"• Eggs: {eggs:,} eggs\n"
                     )

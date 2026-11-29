@@ -1227,8 +1227,8 @@ export default function EggAIChatPage() {
                 { label: '🥚 Inniku Egg Count', query: "Inniku total egg and tray count evolo?" },
                 { label: '🐔 Inniku Hen Count', query: "Inniku live hen tracking count evolo?" },
                 { label: '⚠️ Suspicious Evidence', query: "Suspicious evidence yaru upload panna?" },
-                { label: '📊 Farm Full Report', query: "Farm-oda complete report summary sollu bro" },
-                { label: '📅 27 Nov Report', query: "27 Nov date-la egg count evolo bro?" },
+                { label: '📊 Farm Full Report', query: "Farm-oda complete report summary sollunga" },
+                { label: '📅 27 Nov Report', query: "27 Nov date-la egg count evolo?" },
               ]
             : [
                 { label: '🥚 Today Egg Count', query: "What is today's total egg and tray count?" },
