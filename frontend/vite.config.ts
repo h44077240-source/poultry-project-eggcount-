@@ -17,6 +17,11 @@ export default defineConfig(({ mode }) => {
           clientsClaim: true,
           skipWaiting: true,
           cleanupOutdatedCaches: true,
+          // Never precache JS/CSS chunks — always fetch fresh from server
+          // This prevents stale bundle problem after Railway redeploys
+          globPatterns: ['**/*.{html,ico,svg,png,woff,woff2}'],
+          runtimeCaching: [],
+          navigateFallback: null,
         },
         includeAssets: ['favicon.svg', 'kr-logo.png', 'bg-image.png'],
         manifest: {

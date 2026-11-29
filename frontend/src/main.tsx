@@ -7,7 +7,27 @@ import './index.css'
 import './i18n'
 import { registerSW } from 'virtual:pwa-register'
 
-// Register Progressive Web App Service Worker with auto-update
+// ─── FORCE-KILL all stale service workers and caches ───────────────────────
+// This runs BEFORE mounting React so old SW never serves stale JS again.
+if ('serviceWorker' in navigator) {
+  // 1. Unregister every registered SW immediately
+  navigator.serviceWorker.getRegistrations().then((registrations) => {
+    registrations.forEach((reg) => {
+      reg.unregister()
+    })
+  })
+
+  // 2. Delete every cache bucket (old Workbox precache, runtime-cache, etc.)
+  if ('caches' in window) {
+    caches.keys().then((cacheNames) => {
+      cacheNames.forEach((name) => {
+        caches.delete(name)
+      })
+    })
+  }
+}
+
+// ─── Re-register fresh SW (gets the NEW bundle, not stale) ─────────────────
 if ('serviceWorker' in navigator) {
   const updateSW = registerSW({
     immediate: true,
@@ -16,7 +36,11 @@ if ('serviceWorker' in navigator) {
     },
     onRegisteredSW(_swScriptUrl, registration) {
       if (registration) {
+        // Force the new SW to activate without waiting
         registration.update()
+        if (registration.waiting) {
+          registration.waiting.postMessage({ type: 'SKIP_WAITING' })
+        }
       }
     }
   })
