@@ -1562,17 +1562,17 @@ tr:hover td { background: rgba(255,255,255,0.02); }
 
   /* ─── Hen Comb Tracking Mobile UI (100% Full-Width, No Right-Side Gap) ─── */
   .hen-page-root {
-    margin: 0 !important;
+    margin: -12px -12px 0 -12px !important;
     padding: 0 0 24px 0 !important;
-    width: 100% !important;
-    max-width: 100% !important;
+    width: calc(100% + 24px) !important;
+    max-width: calc(100% + 24px) !important;
     overflow-x: hidden !important;
     box-sizing: border-box !important;
   }
   .hen-main-container {
     width: 100% !important;
     max-width: 100% !important;
-    padding: 0 !important;
+    padding: 0 12px !important;
     margin: 0 !important;
     overflow-x: hidden !important;
     box-sizing: border-box !important;
@@ -1632,6 +1632,7 @@ tr:hover td { background: rgba(255,255,255,0.02); }
     width: 100% !important;
     max-width: 100% !important;
     margin: 0 !important;
+    padding: 0 !important;
     box-sizing: border-box !important;
   }
   .hen-video-card {
@@ -1640,6 +1641,8 @@ tr:hover td { background: rgba(255,255,255,0.02); }
     flex: 1 1 100% !important;
     min-width: 0 !important;
     padding: 14px 12px !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
     box-sizing: border-box !important;
   }
   .hen-dashboard-card {
@@ -1647,7 +1650,8 @@ tr:hover td { background: rgba(255,255,255,0.02); }
     max-width: 100% !important;
     flex: 1 1 100% !important;
     min-width: 0 !important;
-    padding: 16px 14px !important;
+    padding: 16px 12px !important;
+    margin: 0 !important;
     box-sizing: border-box !important;
   }
   .hen-video-viewport {
