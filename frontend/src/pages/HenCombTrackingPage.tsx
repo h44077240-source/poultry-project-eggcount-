@@ -507,23 +507,48 @@ export default function HenCombTrackingPage() {
 
       const targetFilename = uploadData?.filename || file.name.replace(/[^a-zA-Z0-9_.-]/g, '_') || 'video.mp4'
 
-      setUploadStatusText('Starting AI Hen Comb Detection...')
+      setUploadStatusText('Verifying uploaded video on server...')
       setUploadProgress(100)
 
       setCurrentSessionSource('UPLOADED_VIDEO')
       setCurrentVideoFilename(targetFilename)
 
-      // Start the server-rendered OpenCV stream (with top-left HUD banner and green boxes!)
-      setStreamUrl(`${activeBackendUrl}/stream_video/${encodeURIComponent(targetFilename)}?t=${Date.now()}`)
+      // Poll /check_video until file is confirmed on server (max 20s), then start stream
+      let confirmed = false
+      for (let attempt = 0; attempt < 40; attempt++) {
+        try {
+          const checkResp = await fetch(`${activeBackendUrl}/check_video/${encodeURIComponent(targetFilename)}`)
+          const checkData = await checkResp.json()
+          if (checkData?.exists && checkData?.filename) {
+            confirmed = true
+            const confirmedFilename = checkData.filename
+            setCurrentVideoFilename(confirmedFilename)
+            // Reset backend counts fresh for this new video
+            try { fetch(`${activeBackendUrl}/reset`, { method: 'POST' }).catch(() => { }) } catch (e) { }
+            setTotalCount(0)
+            setVisibleCount(0)
+            // Start MJPEG stream for the confirmed uploaded file
+            setStreamUrl(`${activeBackendUrl}/stream_video/${encodeURIComponent(confirmedFilename)}?t=${Date.now()}`)
+            break
+          }
+        } catch (_) { }
+        await new Promise(r => setTimeout(r, 500))
+        setUploadStatusText(`Waiting for server to process video... (${Math.round((attempt + 1) * 0.5)}s)`)
+      }
 
-      // Reset loading overlay once stream connects
+      if (!confirmed) {
+        // Fallback: try direct stream anyway (backend will wait up to 15s internally)
+        setStreamUrl(`${activeBackendUrl}/stream_video/${encodeURIComponent(targetFilename)}?t=${Date.now()}`)
+      }
+
+      // Clear loading overlay once stream connects
       setTimeout(() => {
         setIsStreamLoading(false)
         setActiveLoadingCard(null)
         setUploadProgress(null)
         setUploadStatusText(null)
         if (fileInputRef.current) fileInputRef.current.value = ''
-      }, 1000)
+      }, 1200)
     } catch (err: any) {
       console.error('Video upload error:', err)
       setIsStreamLoading(false)
@@ -2449,7 +2474,7 @@ export default function HenCombTrackingPage() {
                   <div style={{ position: 'relative', width: '100%', height: '100%', minHeight: 440, display: 'flex', justifyContent: 'center', alignItems: 'center', background: '#0a0f1d', borderRadius: 14, overflow: 'hidden' }}>
                     <img
                       key={streamUrl || 'active-hen-stream'}
-                      src={streamUrl || `${getTrackerBaseUrl()}/stream_video/DJI_20260911155924_0026_S.MP4?t=${Date.now()}`}
+                      src={streamUrl ?? `${getTrackerBaseUrl()}/stream_video/DJI_20260911155924_0026_S.MP4?t=${Date.now()}`}
                       style={{ maxWidth: '100%', maxHeight: '75vh', objectFit: 'contain' }}
                       alt="AI Comb Tracking Stream"
                       onLoad={() => {
@@ -2458,10 +2483,15 @@ export default function HenCombTrackingPage() {
                         setUploadProgress(null)
                       }}
                       onError={() => {
+                        if (!streamUrl) return // no url set yet, skip
                         setTimeout(() => {
-                          const base = (streamUrl || `${getTrackerBaseUrl()}/stream_video/DJI_20260911155924_0026_S.MP4`).split('?')[0]
-                          setStreamUrl(`${base}?t=${Date.now()}`)
-                        }, 1000)
+                          // On error: retry the SAME streamUrl (do NOT fall back to default demo)
+                          setStreamUrl(prev => {
+                            if (!prev) return prev
+                            const base = prev.split('?')[0]
+                            return `${base}?t=${Date.now()}`
+                          })
+                        }, 1500)
                       }}
                     />
                     {isStreamLoading && (

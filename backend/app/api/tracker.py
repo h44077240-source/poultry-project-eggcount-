@@ -335,8 +335,10 @@ def stream_video_file(filename: str):
         time.sleep(0.1)
 
     if not filepath or not os.path.exists(filepath):
-        is_demo_req = any(k in clean_filename.lower() for k in ["dji", "demo", "sample", "default"])
-        if is_demo_req:
+        # Only fall back to demo video if explicitly requesting the exact default demo filename
+        # (never fall back for user-uploaded files, even if their name contains "DJI")
+        is_exact_demo_req = any(k in clean_filename for k in ["DJI_20260911155924_0026_S", "demo_hen_video"])
+        if is_exact_demo_req:
             candidates = [
                 PROJECT_ROOT / "backend" / "sample_videos" / "DJI_20260911155924_0026_S.MP4",
                 PROJECT_ROOT / "sample_videos" / "DJI_20260911155924_0026_S.MP4",
