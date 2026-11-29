@@ -272,6 +272,42 @@ def _sync_generate_frames(video_source, ref_settings=None):
         u = a1 + a2 - inter
         return inter / u if u > 0 else 0.0
 
+    def check_comb_overlap(b1, b2, c1=None, c2=None):
+        """
+        Anti-duplicate & Anti-nested box validator:
+        Detects if two proposals are on the same hen/comb, including nested boxes (box inside box).
+        """
+        if c1 is None:
+            c1 = ((b1[0] + b1[2]) / 2.0, (b1[1] + b1[3]) / 2.0)
+        if c2 is None:
+            c2 = ((b2[0] + b2[2]) / 2.0, (b2[1] + b2[3]) / 2.0)
+
+        # 1. Close center distance on same comb (within 26px)
+        dist = math.hypot(c1[0] - c2[0], c1[1] - c2[1])
+        if dist < 26.0:
+            return True
+
+        # 2. Overlap, IoU & Box Containment (catches box-inside-box)
+        ix1, iy1 = max(b1[0], b2[0]), max(b1[1], b2[1])
+        ix2, iy2 = min(b1[2], b2[2]), min(b1[3], b2[3])
+        iw, ih = max(0.0, ix2 - ix1), max(0.0, iy2 - iy1)
+        inter = iw * ih
+        if inter > 0:
+            a1 = (b1[2] - b1[0]) * (b1[3] - b1[1])
+            a2 = (b2[2] - b2[0]) * (b2[3] - b2[1])
+            u = a1 + a2 - inter
+            iou = inter / u if u > 0 else 0.0
+            min_a = min(a1, a2)
+            containment = inter / min_a if min_a > 0 else 0.0
+            # If standard IoU > 0.25 OR if one box is nested inside the other (containment > 0.40)
+            if iou > 0.25 or containment > 0.40:
+                return True
+            # Center of one box is inside the other box
+            if (b1[0] <= c2[0] <= b1[2] and b1[1] <= c2[1] <= b1[3]) or (b2[0] <= c1[0] <= b2[2] and b2[1] <= c1[1] <= b2[3]):
+                return True
+
+        return False
+
     # ─── COMB DETECTION ZONE: Dynamic bounds covering 100% of the entire inspection area
     ZONE_X1_PCT = 0.00
     ZONE_Y1_PCT = 0.00
@@ -440,7 +476,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
                 except Exception:
                     continue
 
-            # Comb Deduplication: Merges overlapping proposals on the SAME comb while preserving distinct neighbor combs
+            # Comb Deduplication: Merges overlapping & nested proposals on the SAME comb while preserving distinct neighbor combs
             candidates.sort(key=lambda d: d["conf"], reverse=True)
             dedup = []
             for d in candidates:
@@ -450,9 +486,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
                 for ex in dedup:
                     c2 = ex["center"]
                     b2 = ex["box"]
-                    dist = math.hypot(c1[0] - c2[0], c1[1] - c2[1])
-                    iou = compute_iou(b1, b2)
-                    if dist < 14.0 or iou > 0.40:
+                    if check_comb_overlap(b1, b2, c1, c2):
                         duplicate = True
                         break
                 if not duplicate:
@@ -566,6 +600,13 @@ def _sync_generate_frames(video_source, ref_settings=None):
             top_tier = sorted([d for d in init_in_zone if d["center"][1] < tier_split], key=lambda d: d["center"][0])
             bot_tier = sorted([d for d in init_in_zone if d["center"][1] >= tier_split], key=lambda d: d["center"][0])
             init_in_zone = top_tier + bot_tier
+        # Strict anti-duplicate & anti-nested filter for initial hen seeding
+        dedup_init = []
+        for d in init_in_zone:
+            if not any(check_comb_overlap(d["box"], ex["box"], d["center"], ex["center"]) for ex in dedup_init):
+                dedup_init.append(d)
+        init_in_zone = dedup_init
+
         for d in init_in_zone:
             hid = next_id
             next_id += 1
@@ -741,14 +782,15 @@ def _sync_generate_frames(video_source, ref_settings=None):
                 for d_idx, d in enumerate(fresh):
                     dcx, dcy = d["center"]
                     for hid, h in hens.items():
-                        if h["lost"] > 25:
+                        if h["lost"] > 35:
                             continue
                         hx, hy = h["center"]
                         dist = math.hypot(dcx - hx, dcy - hy)
                         iou = compute_iou(d["box"], h["box"])
-                        # Follow the hen smoothly across natural head bobbing/movement (up to 48px radius)
-                        if dist <= 48.0 or (dist <= 65.0 and iou >= 0.12):
-                            cost = (1.0 - iou) * 0.4 + (dist / 48.0) * 0.6
+                        is_ov = check_comb_overlap(d["box"], h["box"], d["center"], h["center"])
+                        # Follow the hen smoothly across natural head bobbing/movement (up to 55px radius or overlap)
+                        if is_ov or dist <= 55.0 or (dist <= 75.0 and iou >= 0.10):
+                            cost = (1.0 - iou) * 0.4 + (dist / 55.0) * 0.6
                             cands.append((cost, d_idx, hid))
 
                 cands.sort(key=lambda x: x[0])
@@ -779,7 +821,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
                         hens[hid]["lost"] += 1
 
                 # Stage 2: Register New Hens entering the zone
-                # Anti-duplicate: NEVER put duplicate boxes on a hen that was already detected!
+                # Anti-duplicate & Anti-reboxing: NEVER put duplicate boxes on a hen that was already detected!
                 updated_tentative = set()
                 for d_idx, d in enumerate(fresh):
                     if d_idx in matched_dets:
@@ -790,15 +832,27 @@ def _sync_generate_frames(video_source, ref_settings=None):
                     if not (12 <= dcx <= OUT_W - 12 and 12 <= dcy <= OUT_H - 12):
                         continue
 
-                    # Strict anti-duplicate & anti-body: Reject duplicate proposals on the SAME hen (within 16px or IOU > 0.28).
-                    # Reject body boxes: Never create a new hen on the body below an already tracked comb!
-                    is_near = any(
-                        math.hypot(dcx - h["center"][0], dcy - h["center"][1]) < 16.0 or
-                        compute_iou(d["box"], h["box"]) > 0.28 or
-                        (abs(dcx - h["center"][0]) <= 18.0 and 8.0 <= (dcy - h["center"][1]) <= 60.0)
-                        for h in hens.values() if h["lost"] <= 15
+                    # Anti-duplicate & Anti-reboxing: Check if an existing hen is already at this position
+                    matched_existing = None
+                    for hid, h in hens.items():
+                        if h["lost"] <= 35:
+                            if check_comb_overlap(d["box"], h["box"], d["center"], h["center"]) or math.hypot(dcx - h["center"][0], dcy - h["center"][1]) < 40.0:
+                                matched_existing = hid
+                                break
+                    if matched_existing is not None:
+                        # Re-attach to the existing hen! Keep original permanent ID!
+                        hens[matched_existing]["box"] = list(d["box"])
+                        hens[matched_existing]["center"] = d["center"]
+                        hens[matched_existing]["lost"] = 0
+                        hens[matched_existing]["hits"] = hens[matched_existing].get("hits", 0) + 1
+                        continue
+
+                    # Reject proposals on the chicken's body below an already tracked comb:
+                    is_body = any(
+                        (abs(dcx - h["center"][0]) <= 20.0 and 8.0 <= (dcy - h["center"][1]) <= 65.0)
+                        for h in hens.values() if h["lost"] <= 20
                     )
-                    if is_near:
+                    if is_body:
                         continue
 
                     # Match against tentative tracks
@@ -817,8 +871,8 @@ def _sync_generate_frames(video_source, ref_settings=None):
                         t["lost"] = 0
                         t["center"] = d["center"]
                         t["box"] = list(d["box"])
-                        # Require 2 consistent frame hits to promote to permanent counted hen
-                        if t["hits"] >= 2:
+                        # Require 3 consistent frame hits to promote to permanent counted hen
+                        if t["hits"] >= 3:
                             hid = next_id
                             next_id += 1
                             hens[hid] = {
@@ -865,11 +919,12 @@ def _sync_generate_frames(video_source, ref_settings=None):
                 if exited_screen or lost_too_long:
                     del hens[hid]
 
-            # 5. Visible hens: ONLY render actively confirmed combs (lost <= 2).
-            # When a hen moves or leaves the screen, its box vanishes cleanly within 0.06s!
+            # 5. Visible hens: ONLY render confirmed combs.
+            # Keep rendering confirmed hens (hits >= 2) smoothly even across brief motion (lost <= 8).
             candidate_hens = [
                 hid for hid, h in hens.items()
-                if h["lost"] <= 2 and (4 <= h["center"][0] <= OUT_W - 4 and 4 <= h["center"][1] <= OUT_H - 4)
+                if (h["lost"] <= 2 or (h.get("hits", 0) >= 2 and h["lost"] <= 8)) and
+                   (4 <= h["center"][0] <= OUT_W - 4 and 4 <= h["center"][1] <= OUT_H - 4)
             ]
             # Spatial deduplication & Anti-Body Rendering:
             # Strictly PREVENT duplicate boxes on the SAME comb AND suppress any box on the chicken's body!
@@ -882,12 +937,13 @@ def _sync_generate_frames(video_source, ref_settings=None):
                 for r_hid in render_hens:
                     b2 = hens[r_hid]["box"]
                     c2 = hens[r_hid]["center"]
-                    dist = math.hypot(c1[0] - c2[0], c1[1] - c2[1])
-                    iou = compute_iou(b1, b2)
+                    if check_comb_overlap(b1, b2, c1, c2):
+                        overlap = True
+                        break
                     dx = abs(c1[0] - c2[0])
                     dy = c1[1] - c2[1]
-                    # If nearby (<13px) or overlapping (IOU>0.38) or on the body below an already rendered comb (dx<=18px, 8<=dy<=60px)
-                    if dist < 13.0 or iou > 0.38 or (dx <= 18.0 and 8.0 <= dy <= 60.0):
+                    # Also suppress box on body below an already rendered comb
+                    if dx <= 20.0 and 8.0 <= dy <= 60.0:
                         overlap = True
                         break
                 if not overlap:
@@ -1201,6 +1257,52 @@ def get_reference_settings():
         "roi_y2_pct": round(reference_settings.get('roi_y2_pct', 0.85), 3),
         "conf_threshold": round(reference_settings.get('conf_threshold', 0.40), 3)
     })
+
+
+@app.route('/check_video/<path:filename>', methods=['GET'])
+@app.route('/api/tracker/check_video/<path:filename>', methods=['GET'])
+def check_video_route(filename):
+    import urllib.parse
+    import re
+    clean_filename = urllib.parse.unquote(filename).strip()
+    sanitized_filename = re.sub(r'[^a-zA-Z0-9_.-]', '_', os.path.basename(clean_filename))
+    base_name = os.path.splitext(clean_filename)[0].lower()
+
+    search_dirs = [
+        app.config.get('UPLOAD_FOLDER', 'uploads'),
+        os.path.abspath(os.path.join(os.path.dirname(__file__), "sample_videos")),
+        os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "sample_videos")),
+        os.path.abspath(os.path.join(os.path.dirname(__file__), "uploads")),
+        os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "uploads")),
+        os.path.abspath(os.path.join(os.getcwd(), "sample_videos")),
+        os.path.abspath(os.path.join(os.getcwd(), "backend", "sample_videos")),
+        os.path.abspath(os.path.join(os.getcwd(), "uploads")),
+    ]
+
+    for d in search_dirs:
+        if not os.path.exists(d):
+            continue
+        for fname in [clean_filename, sanitized_filename, f"_opt_{clean_filename}", f"_opt_{sanitized_filename}"]:
+            p = os.path.join(d, fname)
+            if os.path.isfile(p) and os.path.getsize(p) > 1000:
+                return jsonify({"success": True, "exists": True, "filename": fname})
+
+    # Prefix / stem match (e.g. dji_20260911145654)
+    dji_prefix = base_name[:18] if base_name.startswith('dji_') and len(base_name) >= 18 else None
+    for d in search_dirs:
+        if not os.path.exists(d):
+            continue
+        try:
+            for item in os.listdir(d):
+                p = os.path.join(d, item)
+                if os.path.isfile(p) and os.path.splitext(item)[1].lower() in ['.mp4', '.avi', '.mov', '.mkv']:
+                    stem = os.path.splitext(item)[0].lower()
+                    if stem == base_name or (dji_prefix and stem.startswith(dji_prefix)):
+                        return jsonify({"success": True, "exists": True, "filename": item})
+        except Exception:
+            pass
+
+    return jsonify({"success": True, "exists": False, "filename": clean_filename})
 
 
 @app.route('/stream/<filename>')
