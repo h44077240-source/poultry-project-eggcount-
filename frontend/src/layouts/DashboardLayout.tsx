@@ -3,8 +3,9 @@ import { Outlet, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import Sidebar from '../components/Sidebar'
 import MobileBottomNav from '../components/MobileBottomNav'
-import { Shield, Sun, Moon, Menu, Globe, LogOut } from 'lucide-react'
+import { Sun, Moon, Menu, Globe, LogOut } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import krLogo from '../kr-logo.png'
 
 export default function DashboardLayout() {
   const { isAuthenticated, loading, logout, user } = useAuth()
@@ -66,7 +67,16 @@ export default function DashboardLayout() {
               <Menu size={22} />
             </button>
             <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-              <Shield size={18} color="var(--brand-400)" />
+              <img
+                src={krLogo}
+                alt="KR Group Logo"
+                style={{
+                  height: '24px',
+                  width: 'auto',
+                  objectFit: 'contain',
+                  borderRadius: '4px'
+                }}
+              />
               <span className="brand-mobile-title" style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-primary)' }}>
                 KR Poultry
               </span>
