@@ -304,7 +304,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
     NEW_HEN_MIN_DIST = 8.0  # Rejects duplicate boxes on the same hen comb while preserving adjacent hens
     MAX_LOST_MEMORY = 35  # Frame memory for lost hens before retirement
 
-    def extract_combs(f_img, conf_thresh=0.035, imgsz=None):
+    def extract_combs(f_img, conf_thresh=0.16, imgsz=None):
         if imgsz is None:
             imgsz = 640
         if active_model is None:
@@ -376,11 +376,13 @@ def _sync_generate_frames(video_source, ref_settings=None):
             for b, conf in zip(bx_list, cf_list):
                 try:
                     bx1, by1, bw, bh = float(b[0]), float(b[1]), float(b[2]), float(b[3])
-                    if bw < 5 or bh < 5:
+                    # Reject tiny camera noise or speckles
+                    if bw < 8 or bh < 8:
                         continue
 
+                    # Reject extreme thin bars or feeder wires
                     aspect = bw / float(bh)
-                    if aspect < 0.15 or aspect > 4.5:
+                    if aspect < 0.25 or aspect > 3.0:
                         continue
 
                     orig_x1 = max(0, min(in_w - 1, int(bx1)))
@@ -392,7 +394,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
                     comb_px = np.count_nonzero(crop)
 
                     # Color verification: MUST contain genuine red comb pixels or high confidence AI detection. Rejects non-comb regions
-                    if comb_px < 2 and conf < 0.20:
+                    if comb_px < 3 and conf < 0.28:
                         continue
 
                     ys, xs = np.where(crop)
@@ -550,7 +552,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
         if video_cache is not None and "0" in video_cache:
             init_dets = video_cache["0"]
         else:
-            init_dets = extract_combs(sample_frame, conf_thresh=0.035, imgsz=480)
+            init_dets = extract_combs(sample_frame, conf_thresh=0.16, imgsz=480)
             if is_recording_cache and video_cache is not None:
                 video_cache["0"] = [
                     {'box': list(d['box']), 'center': list(d['center']), 'conf': float(d['conf'])}
@@ -721,7 +723,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
                 fresh = video_cache[str(f_idx)]
             elif is_recording_cache:
                 if f_idx % 4 == 0:
-                    fresh_raw = extract_combs(frame, conf_thresh=0.035, imgsz=480)
+                    fresh_raw = extract_combs(frame, conf_thresh=0.16, imgsz=480)
                     fresh = fresh_raw
                     video_cache[str(f_idx)] = [
                         {'box': list(d['box']), 'center': list(d['center']), 'conf': float(d['conf'])}
@@ -817,8 +819,8 @@ def _sync_generate_frames(video_source, ref_settings=None):
                         t["lost"] = 0
                         t["center"] = d["center"]
                         t["box"] = list(d["box"])
-                        # Require 2 consistent frame hits to promote to permanent counted hen
-                        if t["hits"] >= 2:
+                        # Require 3 consistent frame hits to promote to permanent counted hen (eliminates transient noise)
+                        if t["hits"] >= 3:
                             hid = next_id
                             next_id += 1
                             hens[hid] = {
