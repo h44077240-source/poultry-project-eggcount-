@@ -117,7 +117,7 @@ from pathlib import Path
 
 backend_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
 base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
-for p in [backend_dir, base_dir]:
+for p in [base_dir, backend_dir]:
     if p not in sys.path:
         sys.path.insert(0, p)
 
@@ -170,7 +170,7 @@ def tracker_check_video(filename: str):
                         pass
                 return {"success": True, "exists": True, "filename": p.name}
 
-    # 2. Case-insensitive or fuzzy DJI match (e.g. DJI_... (1).MP4 or DJI_... with lowercase mp4 or 0026)
+    # 2. Case-insensitive stem match (never hijack user DJI_* uploads to the 0026 demo file!)
     clean_stem = re.sub(r'[\s_]*\(\d+\)|[\s_]*copy.*', '', base_name, flags=re.I)
 
     for d in search_dirs:
@@ -180,10 +180,7 @@ def tracker_check_video(filename: str):
             for item in d.iterdir():
                 if item.is_file() and item.suffix.lower() in ['.mp4', '.avi', '.mov', '.mkv'] and item.stat().st_size > 1000:
                     item_stem = item.stem.lower()
-                    if (item_stem == base_name or 
-                        item_stem == clean_stem or 
-                        ('0026' in base_name and '0026' in item_stem) or
-                        ('dji' in base_name and '0026' in item_stem)):
+                    if item_stem == base_name or item_stem == clean_stem:
                         dest = UPLOAD_DIR / item.name
                         if not dest.exists() or dest.stat().st_size != item.stat().st_size:
                             try:
@@ -220,8 +217,8 @@ async def tracker_upload(
             return JSONResponse(status_code=400, content={"success": False, "error": "No video file provided in upload"})
 
         raw_name = actual_file.filename or "video.mp4"
-        clean_name = re.sub(r'[^a-zA-Z0-9_.-]', '_', Path(raw_name).name)
-        safe_filename = clean_name or f"video_{int(time.time())}.mp4"
+        clean_name = re.sub(r'[^a-zA-Z0-9_.-]', '_', Path(raw_name).name) or "video.mp4"
+        safe_filename = f"upload_{int(time.time() * 1000)}_{clean_name}"
         temp_path = UPLOAD_DIR / safe_filename
         part_path = temp_path.with_suffix(temp_path.suffix + f".{os.getpid()}_{int(time.time()*1000)}.part")
         
@@ -539,7 +536,7 @@ def save_count_session(payload: HenCountSessionCreate, db: Session = Depends(get
     # Guard against invalid or epoch durations (> 86400s / 24hrs or < 0)
     duration = round(payload.video_duration, 1) if payload.video_duration is not None else 0.0
     if duration >= 86400.0 or duration < 0:
-        duration = 42.2 if "DJI" in (payload.video_filename or "") else 0.0
+        duration = 42.2 if "DJI_20260911155924_0026_S" in (payload.video_filename or "") else 0.0
 
     session = HenCountSession(
         id=str(uuid.uuid4()),
@@ -568,7 +565,7 @@ def get_count_sessions(limit: int = 50, db: Session = Depends(get_db)):
     # Sanitize any legacy corrupted epoch records
     for s in sessions:
         if s.video_duration and s.video_duration >= 86400.0:
-            s.video_duration = 42.2 if "DJI" in (s.video_filename or "") else 0.0
+            s.video_duration = 42.2 if "DJI_20260911155924_0026_S" in (s.video_filename or "") else 0.0
     return sessions
 
 

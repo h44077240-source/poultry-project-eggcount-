@@ -193,7 +193,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
     else:
         actual_source = str(video_source)
         if not os.path.exists(actual_source):
-            is_demo = any(k in actual_source.lower() for k in ["dji", "demo", "sample", "default"])
+            is_demo = any(k in actual_source for k in ["DJI_20260911155924_0026_S", "demo_hen_video"])
             if is_demo:
                 fallback_demos = [
                     os.path.abspath(os.path.join(os.path.dirname(__file__), "sample_videos", "DJI_20260911155924_0026_S.MP4")),

@@ -451,6 +451,8 @@ export default function HenCombTrackingPage() {
     setShowUploadChoiceModal(false)
     setErrorMsg(null)
     setStreamMode('video')
+    // Immediately clear previous (default demo) streamUrl so old MJPEG stream aborts cleanly and never bleeds back
+    setStreamUrl(null)
     setIsStreamLoading(true)
     setActiveLoadingCard('upload')
     setUploadProgress(0)
@@ -460,7 +462,7 @@ export default function HenCombTrackingPage() {
     // Reset counts on backend so new video starts fresh from 0
     const activeBackendUrl = getTrackerBaseUrl()
     try {
-      fetch(`${activeBackendUrl}/reset`, { method: 'POST' }).catch(() => { })
+      await fetch(`${activeBackendUrl}/reset`, { method: 'POST' }).catch(() => { })
     } catch (e) { }
     setTotalCount(0)
     setVisibleCount(0)
@@ -468,7 +470,6 @@ export default function HenCombTrackingPage() {
     try {
       const formData = new FormData()
       formData.append('file', file)
-      formData.append('video', file)
 
       const uploadData = await new Promise<{ success: boolean; filename: string }>((resolve, reject) => {
         const xhr = new XMLHttpRequest()
@@ -513,42 +514,37 @@ export default function HenCombTrackingPage() {
       setCurrentSessionSource('UPLOADED_VIDEO')
       setCurrentVideoFilename(targetFilename)
 
-      // Poll /check_video until file is confirmed on server (max 20s), then start stream
-      let confirmed = false
-      for (let attempt = 0; attempt < 40; attempt++) {
+      // Poll /check_video until uploaded file is confirmed on server (max 15s), then start stream
+      let finalFilename = targetFilename
+      for (let attempt = 0; attempt < 30; attempt++) {
         try {
           const checkResp = await fetch(`${activeBackendUrl}/check_video/${encodeURIComponent(targetFilename)}`)
           const checkData = await checkResp.json()
           if (checkData?.exists && checkData?.filename) {
-            confirmed = true
-            const confirmedFilename = checkData.filename
-            setCurrentVideoFilename(confirmedFilename)
-            // Reset backend counts fresh for this new video
-            try { fetch(`${activeBackendUrl}/reset`, { method: 'POST' }).catch(() => { }) } catch (e) { }
-            setTotalCount(0)
-            setVisibleCount(0)
-            // Start MJPEG stream for the confirmed uploaded file
-            setStreamUrl(`${activeBackendUrl}/stream_video/${encodeURIComponent(confirmedFilename)}?t=${Date.now()}`)
+            finalFilename = checkData.filename
             break
           }
         } catch (_) { }
         await new Promise(r => setTimeout(r, 500))
-        setUploadStatusText(`Waiting for server to process video... (${Math.round((attempt + 1) * 0.5)}s)`)
+        setUploadStatusText(`Preparing AI detection stream... (${Math.round((attempt + 1) * 0.5)}s)`)
       }
 
-      if (!confirmed) {
-        // Fallback: try direct stream anyway (backend will wait up to 15s internally)
-        setStreamUrl(`${activeBackendUrl}/stream_video/${encodeURIComponent(targetFilename)}?t=${Date.now()}`)
-      }
+      setCurrentVideoFilename(finalFilename)
+      setUploadStatusText('Starting AI Hen Comb Detection...')
+      setTotalCount(0)
+      setVisibleCount(0)
 
-      // Clear loading overlay once stream connects
+      // Start MJPEG stream strictly for the newly uploaded file (never the default demo)
+      setStreamUrl(`${activeBackendUrl}/stream_video/${encodeURIComponent(finalFilename)}?t=${Date.now()}`)
+
+      // Clear loading overlay once stream connects (onLoad also clears this immediately)
       setTimeout(() => {
         setIsStreamLoading(false)
         setActiveLoadingCard(null)
         setUploadProgress(null)
         setUploadStatusText(null)
         if (fileInputRef.current) fileInputRef.current.value = ''
-      }, 1200)
+      }, 1500)
     } catch (err: any) {
       console.error('Video upload error:', err)
       setIsStreamLoading(false)
@@ -581,8 +577,8 @@ export default function HenCombTrackingPage() {
     setPendingVideoFile(null)
     setShowUploadChoiceModal(false)
 
-    // Direct-ah zero wait time-la instant playback & detection-ku poganum (ZERO LOADING SCREEN!)
-    startInstantLocalPlayback(file)
+    // Upload to server and run identical OpenCV AI comb detection stream
+    startCloudUpload(file)
   }
 
   const startDemoVideo = () => {
@@ -788,7 +784,7 @@ export default function HenCombTrackingPage() {
         setErrorMsg(null)
         const ext = mimeType.includes('mp4') ? 'mp4' : 'webm'
         const file = new File([blob], `live_camera_recorded_${Date.now()}.${ext}`, { type: mimeType })
-        startInstantLocalPlayback(file)
+        startCloudUpload(file)
       }
       recorder.start(500)
       mediaRecorderRef.current = recorder
@@ -2472,28 +2468,30 @@ export default function HenCombTrackingPage() {
                   </div>
                 ) : (
                   <div style={{ position: 'relative', width: '100%', height: '100%', minHeight: 440, display: 'flex', justifyContent: 'center', alignItems: 'center', background: '#0a0f1d', borderRadius: 14, overflow: 'hidden' }}>
-                    <img
-                      key={streamUrl || 'active-hen-stream'}
-                      src={streamUrl ?? `${getTrackerBaseUrl()}/stream_video/DJI_20260911155924_0026_S.MP4?t=${Date.now()}`}
-                      style={{ maxWidth: '100%', maxHeight: '75vh', objectFit: 'contain' }}
-                      alt="AI Comb Tracking Stream"
-                      onLoad={() => {
-                        setIsStreamLoading(false)
-                        setActiveLoadingCard(null)
-                        setUploadProgress(null)
-                      }}
-                      onError={() => {
-                        if (!streamUrl) return // no url set yet, skip
-                        setTimeout(() => {
-                          // On error: retry the SAME streamUrl (do NOT fall back to default demo)
-                          setStreamUrl(prev => {
-                            if (!prev) return prev
-                            const base = prev.split('?')[0]
-                            return `${base}?t=${Date.now()}`
-                          })
-                        }, 1500)
-                      }}
-                    />
+                    {streamUrl ? (
+                      <img
+                        key={streamUrl}
+                        src={streamUrl}
+                        style={{ maxWidth: '100%', maxHeight: '75vh', objectFit: 'contain' }}
+                        alt="AI Comb Tracking Stream"
+                        onLoad={() => {
+                          setIsStreamLoading(false)
+                          setActiveLoadingCard(null)
+                          setUploadProgress(null)
+                          setUploadStatusText(null)
+                        }}
+                        onError={() => {
+                          setTimeout(() => {
+                            // Retry the SAME streamUrl (never fall back to default demo video)
+                            setStreamUrl(prev => {
+                              if (!prev) return prev
+                              const base = prev.split('?')[0]
+                              return `${base}?t=${Date.now()}`
+                            })
+                          }, 1500)
+                        }}
+                      />
+                    ) : null}
                     {isStreamLoading && (
                       <div style={{
                         position: 'absolute',
