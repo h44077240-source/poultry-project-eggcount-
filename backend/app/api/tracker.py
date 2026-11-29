@@ -106,6 +106,7 @@ def reset_tracking():
     if flask_app:
         flask_app.current_total_count = 0
         flask_app.current_live_count = 0
+        flask_app.is_video_streaming = True
         flask_app.active_stream_session_id = getattr(flask_app, 'active_stream_session_id', 0) + 1
     return {"success": True}
 
@@ -259,6 +260,7 @@ async def tracker_upload(
         if flask_app:
             flask_app.current_total_count = 0
             flask_app.current_live_count = 0
+            flask_app.is_video_streaming = True
             flask_app.active_stream = str(temp_path)
             flask_app.active_stream_session_id = getattr(flask_app, 'active_stream_session_id', 0) + 1
 
@@ -289,10 +291,12 @@ def tracker_health():
 async def tracker_stream_count():
     count = 0
     live = 0
+    is_streaming = True
     if flask_app:
         count = getattr(flask_app, 'current_total_count', 0)
         live = getattr(flask_app, 'current_live_count', 0)
-    return {"success": True, "count": count, "live_count": live}
+        is_streaming = getattr(flask_app, 'is_video_streaming', True)
+    return {"success": True, "count": count, "live_count": live, "is_streaming": is_streaming}
 
 @router.get("/stream_video/{filename:path}")
 def stream_video_file(filename: str):
