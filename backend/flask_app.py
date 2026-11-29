@@ -645,23 +645,19 @@ def _sync_generate_frames(video_source, ref_settings=None):
                     except Exception as e:
                         print(f"[TRACKER Cache Save Note] {e}")
 
-                # Rewind video to beginning for seamless continuous looping!
-                # Keeps detections active and prevents stream disconnect/restart errors
-                cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-                f_idx = 0
-                ret, frame = cap.read()
-                if not ret:
-                    try:
-                        if 'frame_bytes' in locals() and frame_bytes:
-                            for _ in range(25):
-                                if active_stream_session_id != my_session_id:
-                                    break
-                                time.sleep(0.1)
-                                yield (b'--frame\r\n'
-                                       b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
-                    except Exception:
-                        pass
-                    break
+                # Video ended — freeze last frame for 1 second then stop cleanly.
+                # NO looping: 5-sec video plays 5 sec then stops.
+                try:
+                    if 'frame_bytes' in locals() and frame_bytes:
+                        for _ in range(10):   # ~1 second of last frame
+                            if active_stream_session_id != my_session_id:
+                                break
+                            time.sleep(0.1)
+                            yield (b'--frame\r\n'
+                                   b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
+                except Exception:
+                    pass
+                break
 
             f_idx += 1
             step_no += 1

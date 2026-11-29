@@ -25,6 +25,7 @@ export default function HenCombTrackingPage() {
   const [recordingDuration, setRecordingDuration] = useState(0)
   const [isStreamLoading, setIsStreamLoading] = useState(false)
   const [streamError, setStreamError] = useState(false)
+  const [videoComplete, setVideoComplete] = useState(false)  // true when uploaded video finishes playing
 
   // Saved Session History
   const [savedSessions, setSavedSessions] = useState<any[]>([])
@@ -452,6 +453,7 @@ export default function HenCombTrackingPage() {
     setErrorMsg(null)
     setStreamMode('video')
     setStreamError(false)
+    setVideoComplete(false)
 
     // Reset counts on backend so new video starts fresh from 0
     const activeBackendUrl = getTrackerBaseUrl()
@@ -2460,17 +2462,52 @@ export default function HenCombTrackingPage() {
                           setUploadStatusText(null)
                         }}
                         onError={() => {
-                          setTimeout(() => {
-                            // Retry the SAME streamUrl (never fall back to default demo video)
-                            setStreamUrl(prev => {
-                              if (!prev) return prev
-                              const base = prev.split('?')[0]
-                              return `${base}?t=${Date.now()}`
-                            })
-                          }, 1500)
+                          if (currentSessionSource === 'UPLOADED_VIDEO') {
+                            // Uploaded video finished — show completion state, do NOT loop
+                            setVideoComplete(true)
+                          } else {
+                            // Demo/camera stream dropped — retry reconnect after 1.5s
+                            setTimeout(() => {
+                              setStreamUrl(prev => {
+                                if (!prev) return prev
+                                const base = prev.split('?')[0]
+                                return `${base}?t=${Date.now()}`
+                              })
+                            }, 1500)
+                          }
                         }}
                       />
                     ) : null}
+                    {/* Video Complete overlay — shown when uploaded video finishes */}
+                    {videoComplete && (
+                      <div style={{
+                        position: 'absolute', inset: 0,
+                        display: 'flex', flexDirection: 'column',
+                        alignItems: 'center', justifyContent: 'center',
+                        background: 'rgba(10,15,29,0.88)',
+                        borderRadius: 14, zIndex: 20, gap: 16
+                      }}>
+                        <CheckCircle2 size={56} color="#10b981" />
+                        <div style={{ color: '#10b981', fontWeight: 800, fontSize: '1.3rem', letterSpacing: 1 }}>
+                          Video Complete
+                        </div>
+                        <div style={{ color: '#94a3b8', fontSize: '0.88rem' }}>
+                          Total Hens Detected: <strong style={{ color: '#f1f5f9' }}>{totalCount}</strong>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setVideoComplete(false)
+                            setStreamUrl(null)
+                            setStreamMode(null)
+                            setCurrentVideoFilename(null)
+                          }}
+                          style={{ marginTop: 8, padding: '10px 28px', background: 'rgba(16,185,129,0.15)', border: '1px solid #10b981', borderRadius: 10, color: '#10b981', cursor: 'pointer', fontWeight: 700, fontSize: '0.95rem' }}
+                        >
+                          Upload Another Video
+                        </button>
+                      </div>
+                    )}
                     {uploadStatusText && (
                       <div style={{
                         position: 'absolute',
