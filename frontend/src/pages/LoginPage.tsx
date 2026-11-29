@@ -126,28 +126,33 @@ export default function LoginPage() {
 
       {/* Right side: Login Form */}
       <div className="auth-content">
+        {/* Mobile-Only Brand Header with Official Logo */}
+        <div className="auth-mobile-brand">
+          <div className="auth-mobile-logo-circle">
+            <img src={krLogo} alt="KR Group Logo" className="auth-mobile-logo-img" />
+          </div>
+          <div className="auth-mobile-brand-meta">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <h1 className="auth-mobile-company">KR Group</h1>
+              <span className="auth-mobile-badge-pill">POULTRY</span>
+            </div>
+            <span className="auth-mobile-sub">AI Vision & Automated Inspection</span>
+          </div>
+        </div>
+
         <div className="auth-card">
           {/* Top-Right Language Toggle Switcher */}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+          <div className="auth-card-topbar">
+            <div className="auth-card-brand-tag desktop-only">
+              <Shield size={14} color="#6366f1" />
+              <span>KR Group Portal</span>
+            </div>
             <button
               type="button"
+              className="auth-lang-btn"
               onClick={() => {
                 const nextLang = i18n.language?.startsWith('ta') ? 'en' : 'ta'
                 i18n.changeLanguage(nextLang)
-              }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '5px 12px',
-                borderRadius: 20,
-                background: i18n.language?.startsWith('ta') ? 'rgba(245, 158, 11, 0.16)' : 'rgba(59, 130, 246, 0.16)',
-                border: i18n.language?.startsWith('ta') ? '1px solid rgba(245, 158, 11, 0.4)' : '1px solid rgba(59, 130, 246, 0.4)',
-                color: i18n.language?.startsWith('ta') ? '#f59e0b' : '#3b82f6',
-                fontSize: '0.8rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-                transition: 'all 0.2s ease',
               }}
               title="Switch Language / மொழி மாற்றவும்"
             >
@@ -223,6 +228,11 @@ export default function LoginPage() {
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Mobile Footer Note */}
+          <div className="auth-footer-note">
+            <span>🔒 256-bit Encrypted • KR Group Poultry Intelligence</span>
           </div>
 
         </div>

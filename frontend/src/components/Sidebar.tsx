@@ -107,10 +107,34 @@ export default function Sidebar({ isOpen, onClose }: { isOpen?: boolean, onClose
             <button className="btn btn-ghost btn-sm" onClick={toggleLanguage} title="Toggle Language" style={{ marginRight: 4 }}>
               <Globe size={15} /> {t('sidebar.language')}
             </button>
-            <button className="btn btn-ghost btn-sm" onClick={handleLogout} title="Logout">
-              <LogOut size={15} />
-            </button>
           </div>
+          {/* Full-width prominent Mobile Logout Button */}
+          <button
+            type="button"
+            className="sidebar-logout-btn"
+            onClick={handleLogout}
+            title="Logout / வெளியேறு"
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              marginTop: 10,
+              padding: '9px 14px',
+              borderRadius: 10,
+              background: 'rgba(239, 68, 68, 0.12)',
+              border: '1px solid rgba(239, 68, 68, 0.35)',
+              color: '#ef4444',
+              fontSize: '0.84rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            <LogOut size={16} />
+            <span>{t('sidebar.logout', 'Log Out')}</span>
+          </button>
         </div>
       </aside>
     </>

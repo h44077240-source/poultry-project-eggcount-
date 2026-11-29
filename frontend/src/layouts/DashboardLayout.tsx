@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react'
-import { Outlet, Navigate, useLocation } from 'react-router-dom'
+import { Outlet, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import Sidebar from '../components/Sidebar'
 import MobileBottomNav from '../components/MobileBottomNav'
-import { Shield, Sun, Moon, Menu, Globe } from 'lucide-react'
+import { Shield, Sun, Moon, Menu, Globe, LogOut } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 export default function DashboardLayout() {
-  const { isAuthenticated, loading } = useAuth()
+  const { isAuthenticated, loading, logout, user } = useAuth()
+  const navigate = useNavigate()
   const location = useLocation()
   const isChatPage = location.pathname.startsWith('/egg-ai-chat')
   const { t, i18n } = useTranslation()
@@ -15,6 +16,13 @@ export default function DashboardLayout() {
     return localStorage.getItem('theme') || 'dark'
   })
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
+
+  const handleLogout = async () => {
+    try {
+      await logout()
+    } catch {}
+    navigate('/login')
+  }
 
   useEffect(() => {
     if (theme === 'light') {
@@ -133,6 +141,31 @@ export default function DashboardLayout() {
               title={t('nav.themeToggle', 'Toggle Light/Dark Theme')}
             >
               {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
+
+            {/* 1-Click Logout Button (Prominent on Mobile & Desktop) */}
+            <button
+              onClick={handleLogout}
+              className="topbar-logout-btn"
+              title={t('sidebar.logout', 'Logout / வெளியேறு')}
+              aria-label="Logout"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '5px 11px',
+                borderRadius: 20,
+                background: 'rgba(239, 68, 68, 0.12)',
+                border: '1px solid rgba(239, 68, 68, 0.35)',
+                color: '#ef4444',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                transition: 'all 0.2s ease',
+              }}
+            >
+              <LogOut size={14} />
+              <span className="desktop-only">{t('sidebar.logout', 'Logout')}</span>
             </button>
 
             <div className="desktop-only" style={{ display:'flex', alignItems:'center', gap:8 }}>

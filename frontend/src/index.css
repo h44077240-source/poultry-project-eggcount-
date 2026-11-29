@@ -1969,3 +1969,200 @@ tr:hover td { background: rgba(255,255,255,0.02); }
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 16px;
 }
+
+/* ─── Mobile Auth Page & Brand Header Styling ─── */
+.auth-mobile-brand {
+  display: none;
+}
+
+.auth-card-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.auth-card-brand-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.75rem;
+  color: var(--brand-500);
+  font-weight: 700;
+}
+
+.auth-lang-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 20px;
+  background: rgba(59, 130, 246, 0.12);
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  color: #3b82f6;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  margin-left: auto;
+}
+.auth-lang-btn:hover {
+  background: rgba(59, 130, 246, 0.22);
+  transform: translateY(-1px);
+}
+
+.auth-footer-note {
+  text-align: center;
+  margin-top: 18px;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+/* ─── Topbar & Sidebar Logout Buttons ─── */
+.topbar-logout-btn:hover {
+  background: rgba(239, 68, 68, 0.22) !important;
+  border-color: rgba(239, 68, 68, 0.55) !important;
+  transform: translateY(-1px);
+}
+.topbar-logout-btn:active {
+  transform: translateY(0);
+}
+
+.sidebar-logout-btn:hover {
+  background: rgba(239, 68, 68, 0.22) !important;
+  border-color: rgba(239, 68, 68, 0.55) !important;
+}
+
+@media (max-width: 1024px) {
+  .auth-page {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+    background: radial-gradient(circle at 50% 12%, rgba(99, 102, 241, 0.15) 0%, rgba(248, 250, 252, 0) 65%), var(--bg-base) !important;
+    overflow-y: auto;
+  }
+
+  .auth-content {
+    flex: none;
+    width: 100%;
+    max-width: 440px;
+    padding: 0 !important;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .auth-mobile-brand {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-bottom: 20px;
+    padding: 4px 0;
+  }
+
+  .auth-mobile-logo-circle {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: #ffffff;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px;
+    border: 1px solid rgba(226, 232, 240, 0.9);
+  }
+
+  .auth-mobile-logo-img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+
+  .auth-mobile-brand-meta {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .auth-mobile-company {
+    font-size: 1.35rem;
+    font-weight: 800;
+    color: var(--text-primary);
+    margin: 0;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+
+  .auth-mobile-badge-pill {
+    font-size: 0.68rem;
+    font-weight: 800;
+    background: rgba(99, 102, 241, 0.15);
+    color: var(--brand-500);
+    padding: 2px 7px;
+    border-radius: 6px;
+    border: 1px solid rgba(99, 102, 241, 0.3);
+    letter-spacing: 0.05em;
+  }
+
+  .auth-mobile-sub {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    font-weight: 500;
+    margin-top: 3px;
+  }
+
+  .auth-card {
+    width: 100%;
+    border-radius: 24px !important;
+    padding: 28px 22px !important;
+    box-shadow: 0 12px 36px -4px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(226, 232, 240, 0.7) !important;
+  }
+
+  .auth-header {
+    margin-bottom: 24px;
+  }
+
+  .auth-header h2 {
+    font-size: 1.55rem !important;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+
+  .auth-header p {
+    font-size: 0.84rem !important;
+    margin-top: 4px;
+  }
+
+  .form-input.glass-input {
+    height: 48px;
+    font-size: 0.95rem;
+    border-radius: 12px;
+  }
+
+  .auth-submit-btn {
+    height: 48px;
+    font-size: 0.98rem;
+    font-weight: 700;
+    border-radius: 12px;
+    margin-top: 10px;
+  }
+
+  .demo-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .demo-btn {
+    padding: 10px 10px;
+    font-size: 0.8rem;
+    border-radius: 10px;
+    font-weight: 600;
+  }
+}
+
