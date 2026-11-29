@@ -668,8 +668,13 @@ async def chat_analyze(
             fallback_chart = build_chart_data_for_query(message, farm_data)
             result = {"reply": fallback_reply, "analysis": None, "chart_data": fallback_chart}
         except Exception:
+            try:
+                from app.ai.farm_chat_service import detect_query_language
+                is_tang = (language == "tanglish" or detect_query_language(message, explicit_language=language) == "tanglish")
+            except Exception:
+                is_tang = (language == "tanglish")
             result = {
-                "reply": "Vanakkam! Farm data load panna mudiyavillai, konjam neram kazhithu meendum try seiyavum." if language == "tanglish" else "Hello! Unable to load farm data at the moment, please try again shortly.",
+                "reply": "Vanakkam! Pannai vivarangalai ippodhu pera mudiyavillai. Dhayavuseidhu siridhu neram kazhithu meendum muyarchikkavum." if is_tang else "Hello! Unable to load farm data at the moment, please try again shortly.",
                 "analysis": None,
                 "chart_data": None
             }

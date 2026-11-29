@@ -22,7 +22,10 @@ import {
   BarChart2,
   TrendingUp,
   Globe,
+  Download,
+  FileText,
 } from 'lucide-react'
+import { downloadReportAsText, downloadReportAsCsv, printReportAsPdf } from '../utils/reportExport'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -370,9 +373,9 @@ export default function EggAIChatPage() {
     return (localStorage.getItem('egg_ai_voice_tone') as any) || 'cute'
   })
 
-  // Language Mode: 'en' for English | 'tanglish' for Tanglish
-  const [chatLanguage, setChatLanguage] = useState<'en' | 'tanglish'>(() => {
-    return (localStorage.getItem('egg_ai_lang') as any) || 'en'
+  // Language Mode: 'auto' for Dynamic Detection | 'en' for English | 'tanglish' for Tanglish
+  const [chatLanguage, setChatLanguage] = useState<'auto' | 'en' | 'tanglish'>(() => {
+    return (localStorage.getItem('egg_ai_lang') as any) || 'auto'
   })
 
   const [speakingId, setSpeakingId] = useState<string | null>(null)
@@ -750,7 +753,7 @@ export default function EggAIChatPage() {
 
         {/* Controls Pill Bar: Language, Voice Tone, Voice ON/OFF, and Image Status */}
         <div className="ai-chat-controls-bar">
-          {/* Language Switcher Pill: English / Tanglish */}
+          {/* Language Switcher Pill: Auto / English / Tanglish */}
           <div
             style={{
               display: 'flex',
@@ -762,6 +765,27 @@ export default function EggAIChatPage() {
               flexShrink: 0,
             }}
           >
+            <button
+              type="button"
+              onClick={() => {
+                setChatLanguage('auto')
+                localStorage.setItem('egg_ai_lang', 'auto')
+              }}
+              style={{
+                padding: '3px 8px',
+                borderRadius: 14,
+                border: 'none',
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                background: chatLanguage === 'auto' ? 'var(--brand-500, #38bdf8)' : 'transparent',
+                color: chatLanguage === 'auto' ? '#fff' : 'var(--text-muted, #94a3b8)',
+                transition: 'all 0.2s',
+              }}
+              title="Automatically identify English or Tanglish"
+            >
+              🌐 Auto
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -800,7 +824,7 @@ export default function EggAIChatPage() {
                 color: chatLanguage === 'tanglish' ? '#fff' : 'var(--text-muted, #94a3b8)',
                 transition: 'all 0.2s',
               }}
-              title="Speak & reply in Tanglish (Tamil in English)"
+              title="Speak & reply in pure Tamil (in English script)"
             >
               🇮🇳 Tanglish
             </button>
@@ -1021,9 +1045,9 @@ export default function EggAIChatPage() {
                 )}
               </div>
 
-              {/* Voice action button (assistant only) */}
+              {/* Voice action & Report Download toolbar (assistant only) */}
               {msg.role === 'assistant' && !msg.loading && msg.text && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: -2 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: -2 }}>
                   <button
                     type="button"
                     onClick={() => {
@@ -1061,6 +1085,109 @@ export default function EggAIChatPage() {
                       </>
                     )}
                   </button>
+
+                  {/* Report Download Toolbar */}
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      background: 'rgba(255,255,255,0.05)',
+                      border: '1px solid var(--border-subtle)',
+                      borderRadius: 14,
+                      padding: '2px 6px',
+                      gap: 4,
+                    }}
+                  >
+                    <span
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 3,
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        color: 'var(--text-muted, #94a3b8)',
+                        marginRight: 2,
+                      }}
+                    >
+                      <Download size={12} color="var(--brand-400, #38bdf8)" />
+                      <span>Download:</span>
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        printReportAsPdf({
+                          title: msg.chart_data?.title || 'KR Farm Intelligence Report',
+                          text: msg.text,
+                          chartData: msg.chart_data,
+                        })
+                      }
+                      title="Print or Save as PDF"
+                      style={{
+                        background: 'rgba(56,189,248,0.12)',
+                        border: '1px solid rgba(56,189,248,0.3)',
+                        borderRadius: 10,
+                        padding: '2px 7px',
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        color: '#38bdf8',
+                        cursor: 'pointer',
+                        transition: 'all 0.15s',
+                      }}
+                    >
+                      📄 PDF
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadReportAsCsv({
+                          title: msg.chart_data?.title || 'KR Farm Intelligence Report',
+                          text: msg.text,
+                          chartData: msg.chart_data,
+                        })
+                      }
+                      title="Download Spreadsheet CSV"
+                      style={{
+                        background: 'rgba(16,185,129,0.12)',
+                        border: '1px solid rgba(16,185,129,0.3)',
+                        borderRadius: 10,
+                        padding: '2px 7px',
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        color: '#10b981',
+                        cursor: 'pointer',
+                        transition: 'all 0.15s',
+                      }}
+                    >
+                      📊 CSV
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadReportAsText({
+                          title: msg.chart_data?.title || 'KR Farm Intelligence Report',
+                          text: msg.text,
+                          chartData: msg.chart_data,
+                        })
+                      }
+                      title="Download Formatted Text"
+                      style={{
+                        background: 'rgba(148,163,184,0.12)',
+                        border: '1px solid rgba(148,163,184,0.3)',
+                        borderRadius: 10,
+                        padding: '2px 7px',
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        color: '#cbd5e1',
+                        cursor: 'pointer',
+                        transition: 'all 0.15s',
+                      }}
+                    >
+                      📝 TXT
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -1222,13 +1349,13 @@ export default function EggAIChatPage() {
             msOverflowStyle: 'none',
           }}
         >
-          {(chatLanguage === 'tanglish'
+          {((chatLanguage === 'tanglish' || chatLanguage === 'auto')
             ? [
-                { label: '🥚 Inniku Egg Count', query: "Inniku total egg and tray count evolo?" },
-                { label: '🐔 Inniku Hen Count', query: "Inniku live hen tracking count evolo?" },
-                { label: '⚠️ Suspicious Evidence', query: "Suspicious evidence yaru upload panna?" },
-                { label: '📊 Farm Full Report', query: "Farm-oda complete report summary sollunga" },
-                { label: '📅 27 Nov Report', query: "27 Nov date-la egg count evolo?" },
+                { label: '🥚 Inraiya Muttai Ennikkai', query: "Inraiya thedhiyil total egg and tray count evolo?" },
+                { label: '🐔 Inraiya Kozhi Kankaanipu', query: "Inraiya live hen tracking count evolo?" },
+                { label: '⚠️ Sandhega Aavanangal', query: "Suspicious evidence yaru upload panna?" },
+                { label: '📊 Pannai Muzhu Arikkai', query: "Pannaiyin muzhu vivara report arikkai sollunga" },
+                { label: '📅 27 Nov Arikkai', query: "27 Nov thedhiyil egg count evolo?" },
               ]
             : [
                 { label: '🥚 Today Egg Count', query: "What is today's total egg and tray count?" },
