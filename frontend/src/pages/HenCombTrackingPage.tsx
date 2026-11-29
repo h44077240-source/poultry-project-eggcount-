@@ -360,6 +360,9 @@ export default function HenCombTrackingPage() {
     setIsProcessing(false)
     setShowUploadChoiceModal(false)
     setPendingVideoFile(null)
+    setIsStreamLoading(false)
+    setUploadProgress(null)
+    setUploadStatusText(null)
 
     // Reset tracking state on backend so new video count starts fresh from beginning
     try {
@@ -380,6 +383,9 @@ export default function HenCombTrackingPage() {
     runningRef.current = false
     latestResultsRef.current = []
     animBoxesRef.current.clear()
+
+    // Silent background upload so video is also archived on server without any blocking UI
+    silentBackgroundUpload(file)
   }
 
   const handleVideoPlay = () => {
@@ -547,15 +553,19 @@ export default function HenCombTrackingPage() {
     stopLiveCamera()
     setErrorMsg(null)
     setActiveLoadingCard(null)
-    setPendingVideoFile(file)
+    setPendingVideoFile(null)
     setShowUploadChoiceModal(false)
 
-    // Immediately launch cloud upload and detection stream
-    startCloudUpload(file)
+    // Direct-ah zero wait time-la instant playback & detection-ku poganum (ZERO LOADING SCREEN!)
+    startInstantLocalPlayback(file)
   }
 
   const startDemoVideo = () => {
     stopLiveCamera()
+    if (localVideoUrl) {
+      URL.revokeObjectURL(localVideoUrl)
+      setLocalVideoUrl(null)
+    }
     setErrorMsg(null)
     setCurrentSessionSource('DEMO_VIDEO')
     setCurrentVideoFilename('DJI_20260911155924_0026_S.MP4')
@@ -753,7 +763,7 @@ export default function HenCombTrackingPage() {
         setErrorMsg(null)
         const ext = mimeType.includes('mp4') ? 'mp4' : 'webm'
         const file = new File([blob], `live_camera_recorded_${Date.now()}.${ext}`, { type: mimeType })
-        startCloudUpload(file)
+        startInstantLocalPlayback(file)
       }
       recorder.start(500)
       mediaRecorderRef.current = recorder
@@ -1433,6 +1443,7 @@ export default function HenCombTrackingPage() {
               muted
               controls
               autoPlay
+              loop
               onLoadedData={handleVideoReady}
               onCanPlay={handleVideoReady}
               onSeeked={handleVideoSeeked}
@@ -2259,18 +2270,14 @@ export default function HenCombTrackingPage() {
                 RECOMMENDED
               </div>
               <div style={{ width: 62, height: 62, borderRadius: '50%', background: 'linear-gradient(135deg,#10b981,#059669)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 24px rgba(16,185,129,0.35)' }}>
-                {activeLoadingCard === 'upload' ? (
-                  <RefreshCw size={30} color="white" className="animate-spin" />
-                ) : (
-                  <Upload size={30} color="white" />
-                )}
+                <Upload size={30} color="white" />
               </div>
               <div style={{ textAlign: 'center' }}>
                 <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-primary, #1e293b)' }}>
-                  {activeLoadingCard === 'upload' ? 'Uploading Video...' : 'Upload Video File'}
+                  Upload Video File
                 </div>
                 <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary, #475569)', marginTop: 6, lineHeight: 1.4 }}>
-                  {uploadStatusText || 'Instant 30 FPS AI comb detection on your uploaded video'}
+                  Instant 30 FPS AI comb detection on your uploaded video (0s wait)
                 </div>
               </div>
             </label>
@@ -2419,6 +2426,7 @@ export default function HenCombTrackingPage() {
                     muted
                     controls
                     autoPlay
+                    loop
                     onLoadedData={handleVideoReady}
                     onCanPlay={handleVideoReady}
                     onSeeked={handleVideoSeeked}
