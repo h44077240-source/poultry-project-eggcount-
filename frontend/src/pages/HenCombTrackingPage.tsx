@@ -2525,29 +2525,6 @@ export default function HenCombTrackingPage() {
                         </button>
                       </div>
                     )}
-                    {/* Upload progress — centered inside the video viewport, clean & clear */}
-                    {uploadStatusText && !videoComplete && (
-                      <div style={{
-                        position: 'absolute', inset: 0,
-                        display: 'flex', flexDirection: 'column',
-                        alignItems: 'center', justifyContent: 'center',
-                        background: '#0a0f1d',
-                        borderRadius: 14, zIndex: 20, gap: 20
-                      }}>
-                        <RefreshCw size={40} className="animate-spin" color="#10b981" />
-                        <div style={{ color: '#f1f5f9', fontWeight: 700, fontSize: '1.05rem', textAlign: 'center', maxWidth: 320 }}>
-                          {uploadStatusText}
-                        </div>
-                        {uploadProgress !== null && (
-                          <div style={{ width: 260, height: 8, background: 'rgba(255,255,255,0.1)', borderRadius: 99, overflow: 'hidden' }}>
-                            <div style={{ height: '100%', width: `${uploadProgress}%`, background: 'linear-gradient(90deg,#10b981,#34d399)', borderRadius: 99, transition: 'width 0.3s ease' }} />
-                          </div>
-                        )}
-                        <div style={{ color: '#64748b', fontSize: '0.82rem' }}>
-                          Sending video to AI server...
-                        </div>
-                      </div>
-                    )}
                   </div>
                 )}
               </div>

@@ -171,8 +171,10 @@ def tracker_check_video(filename: str):
                         pass
                 return {"success": True, "exists": True, "filename": p.name}
 
-    # 2. Case-insensitive stem match (never hijack user DJI_* uploads to the 0026 demo file!)
+    # 2. Case-insensitive stem match or timestamp prefix match
     clean_stem = re.sub(r'[\s_]*\(\d+\)|[\s_]*copy.*', '', base_name, flags=re.I)
+    # Match DJI prefix like dji_20260911145654
+    dji_prefix = base_name[:18] if base_name.startswith('dji_') and len(base_name) >= 18 else None
 
     for d in search_dirs:
         if not d.exists():
@@ -181,7 +183,7 @@ def tracker_check_video(filename: str):
             for item in d.iterdir():
                 if item.is_file() and item.suffix.lower() in ['.mp4', '.avi', '.mov', '.mkv'] and item.stat().st_size > 1000:
                     item_stem = item.stem.lower()
-                    if item_stem == base_name or item_stem == clean_stem:
+                    if item_stem == base_name or item_stem == clean_stem or (dji_prefix and item_stem.startswith(dji_prefix)):
                         dest = UPLOAD_DIR / item.name
                         if not dest.exists() or dest.stat().st_size != item.stat().st_size:
                             try:
@@ -334,6 +336,23 @@ def stream_video_file(filename: str):
         if filepath:
             break
         time.sleep(0.1)
+
+    if not filepath or not os.path.exists(filepath):
+        # Prefix match for DJI flight recordings (e.g. dji_20260911145654)
+        base_stem = Path(clean_filename).stem.lower()
+        dji_prefix = base_stem[:18] if base_stem.startswith('dji_') and len(base_stem) >= 18 else None
+        if dji_prefix:
+            for d in search_dirs:
+                if d.exists():
+                    try:
+                        for item in d.iterdir():
+                            if item.is_file() and item.suffix.lower() in ['.mp4', '.avi', '.mov'] and item.stem.lower().startswith(dji_prefix):
+                                filepath = str(item)
+                                break
+                    except Exception:
+                        pass
+                if filepath:
+                    break
 
     if not filepath or not os.path.exists(filepath):
         # Only fall back to demo video if explicitly requesting the exact default demo filename
