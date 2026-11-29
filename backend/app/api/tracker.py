@@ -223,12 +223,21 @@ async def tracker_upload(
         clean_name = re.sub(r'[^a-zA-Z0-9_.-]', '_', Path(raw_name).name)
         safe_filename = clean_name or f"video_{int(time.time())}.mp4"
         temp_path = UPLOAD_DIR / safe_filename
-        part_path = temp_path.with_suffix(temp_path.suffix + ".part")
+        part_path = temp_path.with_suffix(temp_path.suffix + f".{os.getpid()}_{int(time.time()*1000)}.part")
         
         with open(part_path, "wb") as buffer:
+            try:
+                actual_file.file.seek(0)
+            except Exception:
+                pass
             shutil.copyfileobj(actual_file.file, buffer, length=1024*1024)
             
-        part_path.replace(temp_path)
+        if temp_path.exists():
+            try:
+                temp_path.unlink()
+            except Exception:
+                pass
+        shutil.move(str(part_path), str(temp_path))
 
         # Mirror uploaded video across all server upload paths so it is accessible everywhere
         mirror_dirs = [

@@ -444,10 +444,11 @@ export default function HenCombTrackingPage() {
   const startCloudUpload = async (file: File) => {
     setShowUploadChoiceModal(false)
     setErrorMsg(null)
+    setStreamMode('video')
     setIsStreamLoading(true)
     setActiveLoadingCard('upload')
     setUploadProgress(0)
-    setUploadStatusText('Uploading video to AI server...')
+    setUploadStatusText(`Uploading ${file.name}... 0%`)
     setStreamError(false)
 
     // Reset counts on backend so new video starts fresh from 0
@@ -471,7 +472,7 @@ export default function HenCombTrackingPage() {
           if (ev.lengthComputable) {
             const pct = Math.round((ev.loaded / ev.total) * 100)
             setUploadProgress(pct)
-            setUploadStatusText(`Uploading video... ${pct}%`)
+            setUploadStatusText(`Uploading ${file.name}... ${pct}%`)
           }
         }
 
@@ -485,13 +486,13 @@ export default function HenCombTrackingPage() {
               reject(new Error('Invalid response from server'))
             }
           } else {
-            reject(new Error(`Upload failed with status ${xhr.status}`))
+            reject(new Error(`Upload failed with status ${xhr.status}: ${xhr.statusText}`))
           }
         }
 
         xhr.onerror = () => {
           xhrRef.current = null
-          reject(new Error('Network error during video upload'))
+          reject(new Error('Network error during video upload. Please check connection.'))
         }
 
         xhr.open('POST', `${activeBackendUrl}/upload`, true)
@@ -500,14 +501,13 @@ export default function HenCombTrackingPage() {
 
       const targetFilename = uploadData?.filename || file.name.replace(/[^a-zA-Z0-9_.-]/g, '_') || 'video.mp4'
 
-      setUploadStatusText('Initializing AI Comb Detection...')
+      setUploadStatusText('Starting AI Hen Comb Detection...')
       setUploadProgress(100)
 
       setCurrentSessionSource('UPLOADED_VIDEO')
       setCurrentVideoFilename(targetFilename)
 
       // Start the server-rendered OpenCV stream (with top-left HUD banner and green boxes!)
-      setStreamMode('video')
       setStreamUrl(`${activeBackendUrl}/stream_video/${encodeURIComponent(targetFilename)}?t=${Date.now()}`)
 
       // Reset loading overlay once stream connects
@@ -516,7 +516,8 @@ export default function HenCombTrackingPage() {
         setActiveLoadingCard(null)
         setUploadProgress(null)
         setUploadStatusText(null)
-      }, 800)
+        if (fileInputRef.current) fileInputRef.current.value = ''
+      }, 1000)
     } catch (err: any) {
       console.error('Video upload error:', err)
       setIsStreamLoading(false)
@@ -524,6 +525,7 @@ export default function HenCombTrackingPage() {
       setUploadProgress(null)
       setUploadStatusText(null)
       setErrorMsg(err.message || 'Failed to upload video to backend')
+      if (fileInputRef.current) fileInputRef.current.value = ''
     }
   }
 
@@ -548,9 +550,8 @@ export default function HenCombTrackingPage() {
     setPendingVideoFile(file)
     setShowUploadChoiceModal(false)
 
-    // Direct-ah upload panna udane detection-ku poganum (ZERO LOADING SCREEN)
+    // Immediately launch cloud upload and detection stream
     startCloudUpload(file)
-    if (e.target) e.target.value = ''
   }
 
   const startDemoVideo = () => {
@@ -1498,6 +1499,24 @@ export default function HenCombTrackingPage() {
 
   return (
     <div className="hen-page-root">
+      {/* ─── Global Always-Mounted Hidden Video Input for Native Mobile & Desktop Upload ─── */}
+      <input
+        id="hen-comb-file-input"
+        type="file"
+        ref={fileInputRef}
+        onChange={(e) => handleVideoUpload(e, 'upload')}
+        onClick={(e) => { (e.target as HTMLInputElement).value = '' }}
+        accept="video/*"
+        style={{
+          position: 'fixed',
+          top: '-10000px',
+          left: '-10000px',
+          opacity: 0,
+          width: '1px',
+          height: '1px',
+          pointerEvents: 'none'
+        }}
+      />
       {/* ─── Real Commercial Poultry Farm Background Video (Live White Hens Moving in Shed) ─── */}
       <div
         style={{
@@ -2214,11 +2233,11 @@ export default function HenCombTrackingPage() {
               </div>
             </div>
 
-            {/* Card 2: Upload Video File */}
-            <div
+            {/* Card 2: Upload Video File (Native label triggers system picker on touch) */}
+            <label
+              htmlFor="hen-comb-file-input"
               id="card-upload-video"
               className="ref-mode-btn"
-              onClick={() => { fileInputRef.current?.click() }}
               style={{
                 padding: '32px 24px',
                 borderRadius: 20,
@@ -2231,25 +2250,30 @@ export default function HenCombTrackingPage() {
                 alignItems: 'center',
                 gap: 16,
                 position: 'relative',
-                transition: 'all 0.25s ease'
+                transition: 'all 0.25s ease',
+                userSelect: 'none',
+                WebkitTapHighlightColor: 'transparent'
               }}
             >
               <div style={{ position: 'absolute', top: 12, right: 14, fontSize: '0.7rem', fontWeight: 800, padding: '3px 10px', borderRadius: 20, background: '#10b981', color: '#fff', letterSpacing: '0.04em' }}>
                 RECOMMENDED
               </div>
               <div style={{ width: 62, height: 62, borderRadius: '50%', background: 'linear-gradient(135deg,#10b981,#059669)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 24px rgba(16,185,129,0.35)' }}>
-                <Upload size={30} color="white" />
+                {activeLoadingCard === 'upload' ? (
+                  <RefreshCw size={30} color="white" className="animate-spin" />
+                ) : (
+                  <Upload size={30} color="white" />
+                )}
               </div>
               <div style={{ textAlign: 'center' }}>
                 <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-primary, #1e293b)' }}>
-                  Upload Video File
+                  {activeLoadingCard === 'upload' ? 'Uploading Video...' : 'Upload Video File'}
                 </div>
                 <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary, #475569)', marginTop: 6, lineHeight: 1.4 }}>
-                  Instant local playback & 30 FPS AI comb detection (0s wait)
+                  {uploadStatusText || 'Instant 30 FPS AI comb detection on your uploaded video'}
                 </div>
               </div>
-            </div>
-            <input type="file" ref={fileInputRef} onChange={(e) => handleVideoUpload(e, 'upload')} accept="video/mp4,video/x-m4v,video/*" style={{ display: 'none' }} />
+            </label>
 
             {/* Card 3: Live Camera Stream (Real-Time AI Boxes) */}
             <div
@@ -2297,7 +2321,31 @@ export default function HenCombTrackingPage() {
                 </h3>
               </div>
 
-              <div className="hen-video-controls" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div className="hen-video-controls" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <label
+                  htmlFor="hen-comb-file-input"
+                  title="Upload Video from Device"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '9px 14px',
+                    background: 'rgba(59,130,246,0.15)',
+                    border: '1.5px solid rgba(59,130,246,0.5)',
+                    borderRadius: 10,
+                    color: '#3b82f6',
+                    cursor: 'pointer',
+                    fontWeight: 700,
+                    fontSize: '0.9rem',
+                    userSelect: 'none',
+                    WebkitTapHighlightColor: 'transparent',
+                    transition: 'all 0.2s ease'
+                  }}
+                >
+                  <Upload size={16} />
+                  <span>Upload Video</span>
+                </label>
+
                 <button
                   type="button"
                   onClick={() => {
