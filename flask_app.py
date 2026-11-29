@@ -43,6 +43,7 @@ reference_settings = {
 
 current_total_count = 0
 current_live_count = 0
+is_video_streaming = False   # True while MJPEG stream is actively sending frames
 active_stream = None
 
 @app.route('/', methods=['GET'])
@@ -161,7 +162,7 @@ def generate_frames_with_ref(video_source, ref_settings):
     return _sync_generate_frames(video_source, ref_settings)
 
 def _sync_generate_frames(video_source, ref_settings=None):
-    global current_total_count, current_live_count, active_stream_session_id
+    global current_total_count, current_live_count, active_stream_session_id, is_video_streaming
     import math
     import time
     import threading
@@ -171,6 +172,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
     my_session_id = active_stream_session_id
     current_total_count = 0
     current_live_count = 0
+    is_video_streaming = True   # Stream starting
 
     active_model = get_tracking_model()
     is_live = video_source == 'camera' or str(video_source) == '0'
@@ -647,6 +649,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
 
                 # Video ended — freeze last frame for 1 second then stop cleanly.
                 # NO looping: 5-sec video plays 5 sec then stops.
+                is_video_streaming = False   # Signal frontend: video complete
                 try:
                     if 'frame_bytes' in locals() and frame_bytes:
                         for _ in range(10):   # ~1 second of last frame
@@ -1171,11 +1174,12 @@ def stream_status():
 @app.route('/stream_count', methods=['GET'])
 @app.route('/api/tracker/stream_count', methods=['GET'])
 def get_stream_count():
-    global current_total_count, current_live_count
+    global current_total_count, current_live_count, is_video_streaming
     return jsonify({
         "success": True,
         "count": current_total_count,
-        "live_count": current_live_count
+        "live_count": current_live_count,
+        "is_streaming": is_video_streaming   # False = video finished playing
     })
 
 @app.route('/stream_video', methods=['GET'])
@@ -1327,9 +1331,10 @@ def flask_live_frame():
 @app.route('/reset', methods=['POST'])
 @app.route('/api/tracker/reset', methods=['POST'])
 def flask_reset():
-    global _flask_live_tracker, current_total_count, current_live_count
+    global _flask_live_tracker, current_total_count, current_live_count, is_video_streaming
     current_total_count = 0
     current_live_count = 0
+    is_video_streaming = True   # Reset to streaming state for next video
     if _flask_live_tracker is not None:
         _flask_live_tracker.reset_state()
     return jsonify({"success": True})

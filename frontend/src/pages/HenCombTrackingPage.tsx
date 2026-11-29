@@ -290,11 +290,15 @@ export default function HenCombTrackingPage() {
           if (data.live_count !== undefined) {
             setVisibleCount(data.live_count)
           }
+          // Detect video completion via backend flag (more reliable than onError for MJPEG)
+          if (data.is_streaming === false && currentSessionSource === 'UPLOADED_VIDEO' && !videoComplete) {
+            setVideoComplete(true)
+          }
         }
       } catch (e) { }
     }, 350)
     return () => clearInterval(interval)
-  }, [streamUrl, streamMode, backendUrl])
+  }, [streamUrl, streamMode, backendUrl, currentSessionSource, videoComplete])
 
   // Guaranteed camera and local video stream attacher: Ensures video plays and loop starts
   useEffect(() => {
@@ -492,8 +496,19 @@ export default function HenCombTrackingPage() {
         const xhr = new XMLHttpRequest()
         xhrRef.current = xhr
 
+        // Show upload progress INSIDE the black video area (not a blocking overlay)
+        xhr.upload.onprogress = (evt) => {
+          if (evt.lengthComputable) {
+            const pct = Math.round((evt.loaded / evt.total) * 100)
+            setUploadStatusText(`Uploading ${file.name.substring(0, 22)}... ${pct}%`)
+            setUploadProgress(pct)
+          }
+        }
+
         xhr.onload = () => {
           xhrRef.current = null
+          setUploadStatusText(null)
+          setUploadProgress(null)
           if (xhr.status >= 200 && xhr.status < 300) {
             try {
               const res = JSON.parse(xhr.responseText)
@@ -508,6 +523,8 @@ export default function HenCombTrackingPage() {
 
         xhr.onerror = () => {
           xhrRef.current = null
+          setUploadStatusText(null)
+          setUploadProgress(null)
           reject(new Error('Network error during video upload. Please check connection.'))
         }
 
@@ -2508,25 +2525,27 @@ export default function HenCombTrackingPage() {
                         </button>
                       </div>
                     )}
-                    {uploadStatusText && (
+                    {/* Upload progress — centered inside the video viewport, clean & clear */}
+                    {uploadStatusText && !videoComplete && (
                       <div style={{
-                        position: 'absolute',
-                        top: 14,
-                        right: 14,
-                        background: 'rgba(10, 15, 29, 0.85)',
-                        border: '1px solid #10b981',
-                        borderRadius: 20,
-                        padding: '6px 14px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        zIndex: 10,
-                        fontSize: '0.82rem',
-                        color: '#10b981',
-                        fontWeight: 600
+                        position: 'absolute', inset: 0,
+                        display: 'flex', flexDirection: 'column',
+                        alignItems: 'center', justifyContent: 'center',
+                        background: '#0a0f1d',
+                        borderRadius: 14, zIndex: 20, gap: 20
                       }}>
-                        <RefreshCw size={14} className="animate-spin" color="#10b981" />
-                        <span>{uploadStatusText}</span>
+                        <RefreshCw size={40} className="animate-spin" color="#10b981" />
+                        <div style={{ color: '#f1f5f9', fontWeight: 700, fontSize: '1.05rem', textAlign: 'center', maxWidth: 320 }}>
+                          {uploadStatusText}
+                        </div>
+                        {uploadProgress !== null && (
+                          <div style={{ width: 260, height: 8, background: 'rgba(255,255,255,0.1)', borderRadius: 99, overflow: 'hidden' }}>
+                            <div style={{ height: '100%', width: `${uploadProgress}%`, background: 'linear-gradient(90deg,#10b981,#34d399)', borderRadius: 99, transition: 'width 0.3s ease' }} />
+                          </div>
+                        )}
+                        <div style={{ color: '#64748b', fontSize: '0.82rem' }}>
+                          Sending video to AI server...
+                        </div>
                       </div>
                     )}
                   </div>
