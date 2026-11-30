@@ -697,8 +697,19 @@ export default function HenCombTrackingPage() {
         video.muted = true
         video.playsInline = true
         video.srcObject = stream
+
+        const onCameraReady = () => {
+          runningRef.current = true
+          startLoop()
+          sendLiveFrame(0)
+        }
+
+        video.onloadedmetadata = onCameraReady
+        video.onplay = onCameraReady
+
         try {
           await video.play()
+          onCameraReady()
         } catch (e) {
           console.warn('Autoplay error:', e)
         }
@@ -895,7 +906,7 @@ export default function HenCombTrackingPage() {
         body: form
       })
       const data = await response.json()
-      if (data && data.success && !data.busy) {
+      if (data && data.success) {
         updateResults(data)
       }
     } catch (e) {
@@ -992,7 +1003,7 @@ export default function HenCombTrackingPage() {
     ctx.clearRect(0, 0, cw, ch)
 
     const rawDets = latestResultsRef.current || []
-    if (performance.now() - latestResultTimeRef.current > 2500) {
+    if (performance.now() - latestResultTimeRef.current > 4000) {
       latestResultsRef.current = []
       animBoxesRef.current.clear()
     }
@@ -1248,6 +1259,16 @@ export default function HenCombTrackingPage() {
           playsInline
           autoPlay
           muted
+          onLoadedMetadata={() => {
+            runningRef.current = true
+            startLoop()
+            sendLiveFrame(0)
+          }}
+          onPlay={() => {
+            runningRef.current = true
+            startLoop()
+            sendLiveFrame(frameNumberRef.current + 1)
+          }}
           style={{
             position: 'absolute',
             top: 0,
