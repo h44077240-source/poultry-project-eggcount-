@@ -60,8 +60,12 @@ api.interceptors.response.use(
 
 // ─── Auth endpoints ───────────────────────────────────────────────────────────
 export const authApi = {
-  login: (email: string, password: string) =>
-    api.post('/api/auth/login', { email, password }),
+  login: (identifier: string, password: string) =>
+    api.post('/api/auth/login', {
+      email: identifier.trim(),
+      username: identifier.trim(),
+      password
+    }),
   register: (data: Record<string, unknown>) =>
     api.post('/api/auth/register', data),
   me: () => api.get('/api/auth/me', { timeout: 5000 }),

@@ -46,7 +46,7 @@
   "login": {
     "welcome": "மீண்டும் வருக",
     "subtitle": "உள்நுழைய உங்கள் விவரங்களை உள்ளிடவும்",
-    "emailLabel": "மின்னஞ்சல் முகவரி",
+    "emailLabel": "பயனர் பெயர் அல்லது மின்னஞ்சல் (Username or Email)",
     "passwordLabel": "கடவுச்சொல்",
     "signInBtn": "டாஷ்போர்டில் உள்நுழைக",
     "authenticating": "சரிபார்க்கிறது...",

@@ -46,7 +46,7 @@
   "login": {
     "welcome": "Welcome back",
     "subtitle": "Enter your credentials to access the portal",
-    "emailLabel": "Email Address",
+    "emailLabel": "Username or Email Address",
     "passwordLabel": "Password",
     "signInBtn": "Sign In to Dashboard",
     "authenticating": "Authenticating...",

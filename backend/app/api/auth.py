@@ -78,18 +78,13 @@ async def login(
     # 2. Check Lockout & Apply Progressive Delay (e.g. 1s, 2s, 4s...)
     is_locked, delay = await auth_security.pre_login_check(clean_id)
 
-    # 1. Fast indexed lookup on exact email or exact username
+    # 1. Fast lookup on email or username (exact or case-insensitive)
     user = db.query(User).filter(
         User.deleted_at == None,
-        (User.email == clean_id) | (User.username == clean_id)
+        (User.email == identifier) | (User.username == identifier) |
+        (User.email == clean_id) | (User.username == clean_id) |
+        (func.lower(User.email) == clean_id) | (func.lower(User.username) == clean_id)
     ).first()
-
-    # 2. Fallback: case-insensitive query if not found
-    if not user:
-        user = db.query(User).filter(
-            User.deleted_at == None,
-            (func.lower(User.email) == clean_id) | (func.lower(User.username) == clean_id)
-        ).first()
 
     # 3. Fallback: Also check common alias "admin" -> maps to superadmin
     if not user and clean_id in ["admin", "superadmin", "administrator"]:

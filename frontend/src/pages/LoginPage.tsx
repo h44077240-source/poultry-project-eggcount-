@@ -3,13 +3,13 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import krLogo from '../kr-logo.png'
 import toast from 'react-hot-toast'
-import { Eye, EyeOff, Lock, Mail, Map, Shield, Zap, Globe } from 'lucide-react'
+import { Eye, EyeOff, Lock, Mail, User, Map, Shield, Zap, Globe } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 export default function LoginPage() {
   const { login, isAuthenticated, loading } = useAuth()
   const navigate = useNavigate()
-  const [email, setEmail] = useState('')
+  const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [showPass, setShowPass] = useState(false)
   const [error, setError] = useState('')
@@ -24,7 +24,7 @@ export default function LoginPage() {
     setError('')
     setSubmitting(true)
     try {
-      await login(email, password)
+      await login(identifier, password)
       toast.success('Welcome back!')
       navigate('/')
     } catch (err: any) {
@@ -49,7 +49,7 @@ export default function LoginPage() {
 
   const quickLogin = async (preset: { email: string; password: string }) => {
     if (submitting) return
-    setEmail(preset.email)
+    setIdentifier(preset.email)
     setPassword(preset.password)
     setError('')
     setSubmitting(true)
@@ -167,16 +167,17 @@ export default function LoginPage() {
             {error && <div className="error-box slide-down">{error}</div>}
 
             <div className="form-group">
-              <label className="form-label">{t('login.emailLabel')}</label>
+              <label className="form-label">{t('login.emailLabel', 'Username or Email Address')}</label>
               <div className="input-with-icon">
-                <Mail className="input-icon" size={18} />
+                <User className="input-icon" size={18} />
                 <input
                   className="form-input glass-input"
                   type="text"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  placeholder="admin@giotag.gov or admin"
+                  value={identifier}
+                  onChange={e => setIdentifier(e.target.value)}
+                  placeholder="Username or Gmail (e.g. admin or user@gmail.com)"
                   autoComplete="username"
+                  required
                 />
               </div>
             </div>
