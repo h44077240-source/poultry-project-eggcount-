@@ -282,12 +282,12 @@ def _sync_generate_frames(video_source, ref_settings=None):
         if c2 is None:
             c2 = ((b2[0] + b2[2]) / 2.0, (b2[1] + b2[3]) / 2.0)
 
-        # 1. Close center distance on same comb (within 26px)
+        # 1. Close center distance on exact same comb (within 10px; adjacent hens have combs 14-22px apart)
         dist = math.hypot(c1[0] - c2[0], c1[1] - c2[1])
-        if dist < 26.0:
+        if dist < 10.0:
             return True
 
-        # 2. Overlap, IoU & Box Containment (catches box-inside-box)
+        # 2. Overlap, IoU & Box Containment (catches true duplicate box-inside-box without dropping neighboring hens)
         ix1, iy1 = max(b1[0], b2[0]), max(b1[1], b2[1])
         ix2, iy2 = min(b1[2], b2[2]), min(b1[3], b2[3])
         iw, ih = max(0.0, ix2 - ix1), max(0.0, iy2 - iy1)
@@ -299,11 +299,11 @@ def _sync_generate_frames(video_source, ref_settings=None):
             iou = inter / u if u > 0 else 0.0
             min_a = min(a1, a2)
             containment = inter / min_a if min_a > 0 else 0.0
-            # If standard IoU > 0.25 OR if one box is nested inside the other (containment > 0.40)
-            if iou > 0.25 or containment > 0.40:
+            # If standard IoU > 0.50 OR if one box is heavily nested inside the other (containment > 0.65)
+            if iou > 0.50 or containment > 0.65:
                 return True
-            # Center of one box is inside the other box
-            if (b1[0] <= c2[0] <= b1[2] and b1[1] <= c2[1] <= b1[3]) or (b2[0] <= c1[0] <= b2[2] and b2[1] <= c1[1] <= b2[3]):
+            # Center of one box is inside the other box only when there is substantial geometric overlap (IoU > 0.35)
+            if ((b1[0] <= c2[0] <= b1[2] and b1[1] <= c2[1] <= b1[3]) or (b2[0] <= c1[0] <= b2[2] and b2[1] <= c1[1] <= b2[3])) and iou > 0.35:
                 return True
 
         return False
@@ -492,9 +492,9 @@ def _sync_generate_frames(video_source, ref_settings=None):
                 if not duplicate:
                     dedup.append(d)
 
-            # Anti-Body Filter: Strictly suppress any proposal directly below an upper comb on the same hen.
-            # On an upright hen, the comb crest is at the top (lower Y).
-            # Any proposal directly below (|dx| <= 18px and 8px <= dy <= 60px) is on the chicken's body/chest feathers!
+            # Anti-Body Filter: Suppress false proposals directly on body feathers of the same chicken.
+            # Only suppress if there are zero or negligible comb pixels (< 2) and tightly coupled vertically (dy <= 16px).
+            # Lower tier hens in multi-tier cages are located vertically below (dy > 16px) and have distinct comb pixels (comb_px >= 2).
             dedup.sort(key=lambda d: d["center"][1])
             comb_only = []
             for d in dedup:
@@ -504,7 +504,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
                     tcx, tcy = top["center"]
                     dx = abs(cx - tcx)
                     dy = cy - tcy
-                    if dx <= 18.0 and 8.0 <= dy <= 60.0:
+                    if dx <= 12.0 and 6.0 <= dy <= 16.0 and d.get("comb_px", 0) < 2:
                         is_body = True
                         break
                 if not is_body:
@@ -843,7 +843,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
                     matched_existing = None
                     for hid, h in hens.items():
                         if h["lost"] <= 35:
-                            if check_comb_overlap(d["box"], h["box"], d["center"], h["center"]) or math.hypot(dcx - h["center"][0], dcy - h["center"][1]) < 40.0:
+                            if check_comb_overlap(d["box"], h["box"], d["center"], h["center"]) or math.hypot(dcx - h["center"][0], dcy - h["center"][1]) < 14.0:
                                 matched_existing = hid
                                 break
                     if matched_existing is not None:
@@ -854,9 +854,9 @@ def _sync_generate_frames(video_source, ref_settings=None):
                         hens[matched_existing]["hits"] = hens[matched_existing].get("hits", 0) + 1
                         continue
 
-                    # Reject proposals on the chicken's body below an already tracked comb:
+                    # Reject false proposals on the chicken's body below an already tracked comb (preserves lower-tier hens):
                     is_body = any(
-                        (abs(dcx - h["center"][0]) <= 20.0 and 8.0 <= (dcy - h["center"][1]) <= 65.0)
+                        (abs(dcx - h["center"][0]) <= 12.0 and 6.0 <= (dcy - h["center"][1]) <= 16.0 and d.get("comb_px", 0) < 2)
                         for h in hens.values() if h["lost"] <= 20
                     )
                     if is_body:
@@ -878,8 +878,8 @@ def _sync_generate_frames(video_source, ref_settings=None):
                         t["lost"] = 0
                         t["center"] = d["center"]
                         t["box"] = list(d["box"])
-                        # Require 3 consistent frame hits to promote to permanent counted hen
-                        if t["hits"] >= 3:
+                        # Require 2 consistent frame hits to promote to permanent counted hen (avoids missing brief passes)
+                        if t["hits"] >= 2:
                             hid = next_id
                             next_id += 1
                             hens[hid] = {

@@ -168,7 +168,7 @@ class OpticalHenTracker:
                         comb_px = np.count_nonzero(crop_red)
 
                         # Color verification: MUST contain genuine red comb pixels. Rejects white body feathers!
-                        if comb_px < 3:
+                        if comb_px < 2 and float(conf) < 0.20:
                             continue
 
                         # Snug Comb Centroid Localization: Locates the comb crest at the top of the head
@@ -533,9 +533,9 @@ class OpticalHenTracker:
                     if not is_in_zone(cx, cy):
                         continue
 
-                    # Strict anti-duplicate: If near ANY tracked hen (within 48px or IOU > 0.18), REJECT duplicate box!
+                    # Strict anti-duplicate: If near ANY tracked hen (within 12px or IOU > 0.45), REJECT duplicate box!
                     is_near_active = any(
-                        math.hypot(cx - h["center"][0], cy - h["center"][1]) < 48.0 or _box_iou(det["box"], h["box"]) > 0.18
+                        math.hypot(cx - h["center"][0], cy - h["center"][1]) < 12.0 or _box_iou(det["box"], h["box"]) > 0.45
                         for h in self.hens.values() if h["lost"] <= 4
                     )
                     if is_near_active:
