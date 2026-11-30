@@ -53,7 +53,7 @@ def check_comb_overlap(b1, b2, c1=None, c2=None):
 
     return False
 
-def extract_combs(f_img, model, conf_thresh=0.035, imgsz=480, target_w=None, target_h=None):
+def extract_combs(f_img, model, conf_thresh=0.10, imgsz=480, target_w=None, target_h=None):
     """
     Universal comb detection function:
     - Works identically with ONNX Runtime InferenceSession and PyTorch Ultralytics YOLO.
@@ -61,6 +61,7 @@ def extract_combs(f_img, model, conf_thresh=0.035, imgsz=480, target_w=None, tar
     - Comb Red Mask with robust fallback to upper-head crest.
     - Strict snug comb box bounds (14px to 28px scaled).
     - Deduplicates overlapping / nested proposals.
+    - Rejects non-poultry objects, benches, chairs, rooms, and skin tones.
     """
     if f_img is None or model is None:
         return []
@@ -100,6 +101,14 @@ def extract_combs(f_img, model, conf_thresh=0.035, imgsz=480, target_w=None, tar
                     cy_orig = float(cy_ai * scale_ai_y)
                     w_orig = float(w_ai * scale_ai_x)
                     h_orig = float(h_ai * scale_ai_y)
+
+                    # Anti-Furniture / Room Size Filter: Hen combs are never gigantic
+                    if w_orig > in_w * 0.28 or h_orig > in_h * 0.30 or w_orig < 6 or h_orig < 6:
+                        continue
+                    aspect = w_orig / max(1.0, float(h_orig))
+                    if aspect < 0.20 or aspect > 3.8:
+                        continue
+
                     raw_boxes.append([cx_orig - w_orig/2.0, cy_orig - h_orig/2.0, w_orig, h_orig])
                     raw_confs.append(c)
 
@@ -115,18 +124,32 @@ def extract_combs(f_img, model, conf_thresh=0.035, imgsz=480, target_w=None, tar
                 return []
             bx = res.boxes.xyxy.cpu().numpy()
             cf = res.boxes.conf.cpu().numpy()
-            bx_list = [[b[0], b[1], b[2] - b[0], b[3] - b[1]] for b in bx]
-            cf_list = [float(c) for c in cf]
+            bx_list = []
+            cf_list = []
+            for b, c in zip(bx, cf):
+                bw = float(b[2] - b[0])
+                bh = float(b[3] - b[1])
+                if bw > in_w * 0.28 or bh > in_h * 0.30 or bw < 6 or bh < 6:
+                    continue
+                aspect = bw / max(1.0, float(bh))
+                if aspect < 0.20 or aspect > 3.8:
+                    continue
+                bx_list.append([float(b[0]), float(b[1]), bw, bh])
+                cf_list.append(float(c))
+
+        if not bx_list:
+            return []
 
         hsv = cv2.cvtColor(f_img, cv2.COLOR_BGR2HSV)
         h_ch, s_ch, v_ch = cv2.split(hsv)
         b_ch, g_ch, r_ch = cv2.split(f_img.astype(np.float32))
 
-        # Comb Red Mask: High-contrast red/crimson comb segmentation, rejecting white/cream hen feathers
+        # Genuine Biological Hen Comb Red/Crimson Mask:
+        # Requires true red hue (in OpenCV HSV: <= 15 or >= 165), distinct saturation (>= 26), and clear red prominence over green and blue.
+        # Completely suppresses brown wooden benches, beige walls, yellow light, and skin tones.
         comb_mask = (
-            (((h_ch >= 130) | (h_ch <= 38)) & (s_ch > 8) & (v_ch > 14) & ((r_ch - g_ch) > 4)) |
-            (((r_ch - np.maximum(g_ch, b_ch)) > 6) & (s_ch > 6) & (v_ch > 14)) |
-            ((r_ch > 48) & (r_ch > g_ch + 4) & (r_ch > b_ch + 4))
+            (((h_ch <= 15) | (h_ch >= 165)) & (s_ch >= 26) & (v_ch >= 28) & ((r_ch - g_ch) > 12) & ((r_ch - b_ch) > 10)) |
+            (((r_ch - np.maximum(g_ch, b_ch)) > 18) & (s_ch >= 24) & (v_ch >= 32))
         )
 
         candidates = []
@@ -150,8 +173,9 @@ def extract_combs(f_img, model, conf_thresh=0.035, imgsz=480, target_w=None, tar
                 crop = comb_mask[orig_y1:orig_y2, orig_x1:orig_x2]
                 comb_px = np.count_nonzero(crop)
 
-                # Color verification: MUST contain genuine red comb pixels or high confidence AI detection
-                if comb_px < 2 and conf < 0.20:
+                # Color & Confidence verification:
+                # MUST contain genuine red comb pixels OR exceptionally high AI confidence (>= 0.32).
+                if comb_px < 3 and conf < 0.32:
                     continue
 
                 ys, xs = np.where(crop)
@@ -180,7 +204,9 @@ def extract_combs(f_img, model, conf_thresh=0.035, imgsz=480, target_w=None, tar
                     w_final = max(14.0 * scale_factor, min(max(comb_w_raw + 2.0, bw_det * 0.40), 28.0 * scale_factor))
                     h_final = max(13.0 * scale_factor, min(max(comb_h_raw + 2.0, bh_det * 0.38), 26.0 * scale_factor))
                 else:
-                    # Robust fallback to AI box center & upper head crest (ensures live camera detection ALWAYS works)
+                    # Fallback only if model has high confidence or genuine comb pixels exist
+                    if conf < 0.22 and comb_px < 2:
+                        continue
                     cx = (bx1 + bw * 0.5) * scale_x_det
                     cy = (by1 + bh * 0.32) * scale_y_det
                     w_final = max(14.0 * scale_factor, min(bw_det * 0.42, 28.0 * scale_factor))

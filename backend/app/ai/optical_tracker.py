@@ -31,7 +31,9 @@ class OpticalHenTracker:
     def reset_state(self):
         with self.state_lock:
             self.hens = {}
+            self.tentative_hens = {}
             self.next_hen_number = 1
+            self.next_tentative_id = 1
             self.max_total_hens = 0
             self.latest_detections = []
             self.latest_frame_number = 0
@@ -48,99 +50,130 @@ class OpticalHenTracker:
             self.latest_video_time = video_time
             self.total_inference_count += 1
 
-            candidates = extract_combs(frame, self.model, conf_thresh=0.035, imgsz=480)
+            # High-precision comb extractor: conf_thresh=0.10 rejects room noise, benches, walls & skin
+            candidates = extract_combs(frame, self.model, conf_thresh=0.10, imgsz=480)
 
-            # 1. Initial Seeding if no active hens
-            if len(self.hens) == 0 and len(candidates) > 0:
-                # Sort bottom-to-top ("killa irunthu mela") so Hen #1 is at bottom cage row
-                candidates.sort(key=lambda d: (-d["center"][1] * 2.0 + d["center"][0]))
-                for d in candidates:
-                    hid = self.next_hen_number
-                    self.next_hen_number += 1
-                    self.hens[hid] = {
-                        "box": list(d["box"]),
-                        "center": d["center"],
-                        "lost": 0,
-                        "hits": 3,
-                        "conf": d["conf"]
-                    }
-                self.max_total_hens = max(self.max_total_hens, len(self.hens))
-            elif len(candidates) > 0:
-                # 2. Match with existing active hens
-                used_dets = set()
-                used_hens = set()
-                matches = []
+            used_dets = set()
+            used_hens = set()
+            matches = []
 
-                for det_idx, det in enumerate(candidates):
-                    cx, cy = det["center"]
-                    for hid, hdata in self.hens.items():
-                        if hdata["lost"] > 6:
-                            continue
-                        hx, hy = hdata["center"]
-                        dist = math.hypot(cx - hx, cy - hy)
-                        iou = compute_iou(hdata["box"], det["box"])
-                        if dist <= 55.0 or (dist <= 75.0 and iou >= 0.15):
-                            cost = (1.0 - iou) * 0.4 + (dist / 55.0) * 0.6
-                            matches.append((cost, det_idx, hid))
-
-                matches.sort(key=lambda m: m[0])
-                for cost, det_idx, hid in matches:
-                    if det_idx in used_dets or hid in used_hens:
-                        continue
-                    used_dets.add(det_idx)
-                    used_hens.add(hid)
-                    det = candidates[det_idx]
-                    nb = det["box"]
-                    det_cx, det_cy = det["center"]
-                    old_cx, old_cy = self.hens[hid]["center"]
-                    old_b = self.hens[hid]["box"]
-
-                    # Smooth position & box follow without jitter
-                    SMOOTH = 0.65
-                    SMOOTH_INV = 0.35
-                    self.hens[hid]["box"] = [
-                        SMOOTH * nb[0] + SMOOTH_INV * old_b[0],
-                        SMOOTH * nb[1] + SMOOTH_INV * old_b[1],
-                        SMOOTH * nb[2] + SMOOTH_INV * old_b[2],
-                        SMOOTH * nb[3] + SMOOTH_INV * old_b[3]
-                    ]
-                    self.hens[hid]["center"] = (SMOOTH * det_cx + SMOOTH_INV * old_cx, SMOOTH * det_cy + SMOOTH_INV * old_cy)
-                    self.hens[hid]["lost"] = 0
-                    self.hens[hid]["hits"] += 1
-                    self.hens[hid]["conf"] = det["conf"]
-
-                # Unmatched existing hens lost count
+            # 1. Match candidates with existing confirmed active hens
+            for det_idx, det in enumerate(candidates):
+                cx, cy = det["center"]
                 for hid, hdata in self.hens.items():
-                    if hid not in used_hens:
-                        hdata["lost"] += 1
+                    if hdata["lost"] > 6:
+                        continue
+                    hx, hy = hdata["center"]
+                    dist = math.hypot(cx - hx, cy - hy)
+                    iou = compute_iou(hdata["box"], det["box"])
+                    if dist <= 55.0 or (dist <= 75.0 and iou >= 0.15):
+                        cost = (1.0 - iou) * 0.4 + (dist / 55.0) * 0.6
+                        matches.append((cost, det_idx, hid))
 
-                # Unmatched candidate combs -> register new hens
-                for det_idx, det in enumerate(candidates):
-                    if det_idx in used_dets:
-                        continue
-                    cx, cy = det["center"]
-                    # Reject if near ANY active hen to prevent duplicate counts
-                    if any(math.hypot(cx - h["center"][0], cy - h["center"][1]) < 12.0 or compute_iou(det["box"], h["box"]) > 0.40 for h in self.hens.values() if h["lost"] <= 3):
-                        continue
-                    hid = self.next_hen_number
-                    self.next_hen_number += 1
-                    self.hens[hid] = {
+            matches.sort(key=lambda m: m[0])
+            for cost, det_idx, hid in matches:
+                if det_idx in used_dets or hid in used_hens:
+                    continue
+                used_dets.add(det_idx)
+                used_hens.add(hid)
+                det = candidates[det_idx]
+                nb = det["box"]
+                det_cx, det_cy = det["center"]
+                old_cx, old_cy = self.hens[hid]["center"]
+                old_b = self.hens[hid]["box"]
+
+                # Smooth position & box follow without jitter
+                SMOOTH = 0.65
+                SMOOTH_INV = 0.35
+                self.hens[hid]["box"] = [
+                    SMOOTH * nb[0] + SMOOTH_INV * old_b[0],
+                    SMOOTH * nb[1] + SMOOTH_INV * old_b[1],
+                    SMOOTH * nb[2] + SMOOTH_INV * old_b[2],
+                    SMOOTH * nb[3] + SMOOTH_INV * old_b[3]
+                ]
+                self.hens[hid]["center"] = (SMOOTH * det_cx + SMOOTH_INV * old_cx, SMOOTH * det_cy + SMOOTH_INV * old_cy)
+                self.hens[hid]["lost"] = 0
+                self.hens[hid]["hits"] += 1
+                self.hens[hid]["conf"] = det["conf"]
+
+            # Unmatched confirmed hens get lost count
+            for hid, hdata in self.hens.items():
+                if hid not in used_hens:
+                    hdata["lost"] += 1
+
+            # 2. Match remaining unmatched candidates with tentative tracks
+            # MULTI-FRAME CONFIRMATION:
+            # Prevents random objects, benches, chairs, or momentary glares from becoming boxes!
+            # Requires at least 2 consistent frame hits to promote to confirmed permanent hen!
+            updated_tentative = set()
+            for det_idx, det in enumerate(candidates):
+                if det_idx in used_dets:
+                    continue
+                cx, cy = det["center"]
+
+                # Reject if near ANY active confirmed hen (prevent duplicate counts)
+                if any(math.hypot(cx - h["center"][0], cy - h["center"][1]) < 14.0 or compute_iou(det["box"], h["box"]) > 0.40 for h in self.hens.values() if h["lost"] <= 3):
+                    continue
+
+                best_tid = None
+                best_tdist = 40.0
+                for tid, tdata in self.tentative_hens.items():
+                    tdist = math.hypot(cx - tdata["center"][0], cy - tdata["center"][1])
+                    if tdist < best_tdist:
+                        best_tdist = tdist
+                        best_tid = tid
+
+                if best_tid is not None:
+                    updated_tentative.add(best_tid)
+                    t = self.tentative_hens[best_tid]
+                    t["hits"] += 1
+                    t["lost"] = 0
+                    t["center"] = det["center"]
+                    t["box"] = list(det["box"])
+                    t["conf"] = det["conf"]
+
+                    # Promote to permanent confirmed hen on 2 consistent hits (or high conf on initial frame 0)
+                    if t["hits"] >= 2 or (frame_number == 0 and det["conf"] >= 0.22):
+                        hid = self.next_hen_number
+                        self.next_hen_number += 1
+                        self.hens[hid] = {
+                            "box": list(det["box"]),
+                            "center": det["center"],
+                            "lost": 0,
+                            "hits": t["hits"],
+                            "conf": det["conf"]
+                        }
+                        del self.tentative_hens[best_tid]
+                else:
+                    # All new proposals start as tentative; never instant promotion
+                    tid = self.next_tentative_id
+                    self.next_tentative_id += 1
+                    self.tentative_hens[tid] = {
                         "box": list(det["box"]),
                         "center": (cx, cy),
                         "lost": 0,
                         "hits": 1,
                         "conf": det["conf"]
                     }
+                    updated_tentative.add(tid)
 
-            # Cleanly retire hens lost for more than 6 frames
+            # Clean tentative tracks that don't get confirmed
+            for tid in list(self.tentative_hens.keys()):
+                if tid not in updated_tentative:
+                    self.tentative_hens[tid]["lost"] += 1
+                    if self.tentative_hens[tid]["lost"] >= 2:
+                        del self.tentative_hens[tid]
+
+            # Cleanly retire confirmed hens lost for more than 6 frames
             for hid in list(self.hens.keys()):
                 if self.hens[hid]["lost"] > 6:
                     del self.hens[hid]
 
+            # Total hens equals highest confirmed count
             self.max_total_hens = max(self.max_total_hens, self.next_hen_number - 1)
 
-            # Collect visible detections (lost <= 2 for flicker-free display)
-            visible_hens = [hid for hid, d in self.hens.items() if d["lost"] <= 2]
+            # Collect visible detections (ONLY confirmed hens with hits >= 2 and lost <= 2)
+            visible_hens = [hid for hid, d in self.hens.items() if d.get("hits", 0) >= 2 and d["lost"] <= 2]
             visible_hens.sort(key=lambda hid: hid)
 
             out_detections = []
