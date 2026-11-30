@@ -164,6 +164,74 @@ class OpticalHenTracker:
             out_detections.sort(key=lambda d: d["hen_number"])
             self.latest_detections = out_detections
 
+            # ─── DRAW IDENTICAL OPENCV ANNOTATIONS DIRECTLY ON FRAME ───
+            display = frame.copy()
+            ZONE_X1 = int(0.01 * fw)
+            ZONE_Y1 = int(0.04 * fh)
+            ZONE_X2 = int(0.99 * fw)
+            ZONE_Y2 = int(0.96 * fh)
+
+            zone_overlay = display.copy()
+            cv2.rectangle(zone_overlay, (0, 0), (fw, ZONE_Y1), (0, 0, 0), -1)
+            cv2.rectangle(zone_overlay, (0, ZONE_Y2), (fw, fh), (0, 0, 0), -1)
+            cv2.rectangle(zone_overlay, (0, ZONE_Y1), (ZONE_X1, ZONE_Y2), (0, 0, 0), -1)
+            cv2.rectangle(zone_overlay, (ZONE_X2, ZONE_Y1), (fw, ZONE_Y2), (0, 0, 0), -1)
+            cv2.addWeighted(zone_overlay, 0.25, display, 0.75, 0, display)
+
+            # Zone yellow border & label
+            cv2.rectangle(display, (ZONE_X1, ZONE_Y1), (ZONE_X2, ZONE_Y2), (0, 240, 255), 2)
+            cv2.putText(display, "DETECTION ZONE", (ZONE_X1 + 6, ZONE_Y1 + 16), cv2.FONT_HERSHEY_SIMPLEX, 0.40, (0, 240, 255), 1, cv2.LINE_AA)
+
+            # Render Hen Head Bounding Boxes with permanent unique sequential IDs
+            for det in out_detections:
+                x1, y1, x2, y2 = det["box"]
+                hid = det["hen_number"]
+                bw, bh = x2 - x1, y2 - y1
+                if bw < 4 or bh < 4:
+                    continue
+
+                cx_dot = (x1 + x2) // 2
+                cy_dot = (y1 + y2) // 2
+
+                # 1. Glowing green box outline strictly around the hen's comb
+                cv2.rectangle(display, (x1, y1), (x2, y2), (0, 255, 0), 2)
+
+                # 2. White corner brackets
+                c_len = max(3, int(min(bw, bh) * 0.25))
+                for px, py, dx, dy in [(x1, y1, 1, 1), (x2, y1, -1, 1), (x1, y2, 1, -1), (x2, y2, -1, -1)]:
+                    cv2.line(display, (px, py), (px + dx * c_len, py), (255, 255, 255), 2, cv2.LINE_AA)
+                    cv2.line(display, (px, py), (px, py + dy * c_len), (255, 255, 255), 2, cv2.LINE_AA)
+
+                # 3. Center target reticle dot
+                cv2.circle(display, (cx_dot, cy_dot), 2, (0, 255, 0), -1)
+                cv2.circle(display, (cx_dot, cy_dot), 1, (255, 255, 255), -1)
+
+                # 4. Solid green badge COMB #{hid} (PERMANENT UNIQUE ID, NEVER REPEATS!)
+                lbl_text = f"COMB #{hid}"
+                (tw, th), _ = cv2.getTextSize(lbl_text, cv2.FONT_HERSHEY_SIMPLEX, 0.35, 1)
+                badge_y1 = max(0, y1 - th - 5)
+                badge_y2 = y1
+                badge_x1 = x1
+                badge_x2 = min(fw - 1, x1 + tw + 6)
+                cv2.rectangle(display, (badge_x1, badge_y1), (badge_x2, badge_y2), (0, 255, 0), -1)
+                cv2.putText(display, lbl_text, (badge_x1 + 3, badge_y2 - 2), cv2.FONT_HERSHEY_SIMPLEX, 0.35, (0, 0, 0), 1, cv2.LINE_AA)
+
+            # Top-Left Telemetry HUD
+            cv2.rectangle(display, (8, 12), (210, 78), (0, 0, 0), -1)
+            cv2.rectangle(display, (8, 12), (210, 78), (0, 255, 0), 1)
+            cv2.putText(display, f"TIME: {video_time:.1f}s", (14, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.40, (220, 220, 220), 1, cv2.LINE_AA)
+            cv2.putText(display, f"LIVE COMBS: {len(out_detections)}", (14, 48), cv2.FONT_HERSHEY_SIMPLEX, 0.44, (0, 255, 0), 2, cv2.LINE_AA)
+            cv2.putText(display, f"TOTAL COUNTED: {self.max_total_hens}", (14, 68), cv2.FONT_HERSHEY_SIMPLEX, 0.46, (0, 215, 255), 2, cv2.LINE_AA)
+
+            annotated_frame = None
+            try:
+                ret, buf = cv2.imencode('.jpg', display, [int(cv2.IMWRITE_JPEG_QUALITY), 65])
+                if ret:
+                    import base64
+                    annotated_frame = "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode('ascii')
+            except Exception:
+                pass
+
             dt = time.time() - t0
             fps = 1.0 / max(0.001, dt)
             self.ai_fps = fps
@@ -178,5 +246,6 @@ class OpticalHenTracker:
                 "total_hens": self.max_total_hens,
                 "visible_hens": len(out_detections),
                 "ai_frames": self.total_inference_count,
-                "ai_fps": round(fps, 1)
+                "ai_fps": round(fps, 1),
+                "annotated_frame": annotated_frame
             }

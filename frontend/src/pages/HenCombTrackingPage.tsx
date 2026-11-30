@@ -26,6 +26,7 @@ export default function HenCombTrackingPage() {
   const [isStreamLoading, setIsStreamLoading] = useState(false)
   const [streamError, setStreamError] = useState(false)
   const [videoComplete, setVideoComplete] = useState(false)  // true when uploaded video finishes playing
+  const [liveAnnotatedFrame, setLiveAnnotatedFrame] = useState<string | null>(null)
 
   // Saved Session History
   const [savedSessions, setSavedSessions] = useState<any[]>([])
@@ -675,13 +676,8 @@ export default function HenCombTrackingPage() {
     setFacingMode(targetFacing)
     setTotalCount(0)
     setVisibleCount(0)
+    setLiveAnnotatedFrame(null)
     startTimeRef.current = Date.now()
-
-    try {
-      if (document.documentElement && document.documentElement.requestFullscreen) {
-        document.documentElement.requestFullscreen().catch(() => { })
-      }
-    } catch (e) { }
 
     try {
       try {
@@ -769,6 +765,7 @@ export default function HenCombTrackingPage() {
     latestResultsRef.current = []
     animBoxesRef.current.clear()
     frameNumberRef.current = 0
+    setLiveAnnotatedFrame(null)
   }
 
   // ─── Live Video Recorder & Auto-Convert to AI Stream ───
@@ -907,6 +904,9 @@ export default function HenCombTrackingPage() {
       })
       const data = await response.json()
       if (data && data.success) {
+        if (data.annotated_frame) {
+          setLiveAnnotatedFrame(data.annotated_frame)
+        }
         updateResults(data)
       }
     } catch (e) {
@@ -1171,16 +1171,17 @@ export default function HenCombTrackingPage() {
       // 3. Comb Tag with permanent unique hen number (COMB #1, COMB #2, etc. ZERO REPEATS!)
       const henNum = Number(item.hen_number) || Number(item.track_id) || seqIndex
       const label = `COMB #${henNum}`
-      ctx.font = 'bold 13px Outfit, Arial, sans-serif'
+      const fontSize = Math.max(9, Math.min(12, Math.round(width * 0.45)))
+      ctx.font = `bold ${fontSize}px Outfit, Arial, sans-serif`
       const textWidth = ctx.measureText(label).width
-      const tagH = 20
+      const tagH = Math.max(14, fontSize + 4)
       const tagY = Math.max(0, y - tagH - 2)
 
       ctx.fillStyle = '#22c55e'
-      ctx.fillRect(x, tagY, textWidth + 8, tagH)
+      ctx.fillRect(x, tagY, textWidth + 6, tagH)
 
       ctx.fillStyle = '#000000'
-      ctx.fillText(label, x + 4, tagY + 14)
+      ctx.fillText(label, x + 3, tagY + fontSize)
 
       // 4. Center tracking dot placed directly on the comb
       const cx = x + width / 2
@@ -1229,7 +1230,7 @@ export default function HenCombTrackingPage() {
 
   // ─── FULL SCREEN PORTAL COMPONENT FOR LIVE CAMERA ───
   const renderLiveCameraPortal = () => {
-    if (streamMode !== 'camera') return null
+    if (streamMode !== 'camera' || !isFullScreenVideo) return null
 
     return createPortal(
       <div
@@ -1253,46 +1254,64 @@ export default function HenCombTrackingPage() {
           touchAction: 'none'
         }}
       >
-        {/* Full-Screen Video Feed */}
-        <video
-          ref={videoRef}
-          playsInline
-          autoPlay
-          muted
-          onLoadedMetadata={() => {
-            runningRef.current = true
-            startLoop()
-            sendLiveFrame(0)
-          }}
-          onPlay={() => {
-            runningRef.current = true
-            startLoop()
-            sendLiveFrame(frameNumberRef.current + 1)
-          }}
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            width: '100%',
-            height: '100%',
-            objectFit: fitMode,
-            backgroundColor: '#000'
-          }}
-        />
+        {/* Full-Screen Video / Server-Rendered OpenCV Stream */}
+        {liveAnnotatedFrame ? (
+          <img
+            src={liveAnnotatedFrame}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              width: '100%',
+              height: '100%',
+              objectFit: fitMode,
+              backgroundColor: '#000'
+            }}
+            alt="Full Screen AI Comb Stream"
+          />
+        ) : (
+          <video
+            ref={videoRef}
+            playsInline
+            autoPlay
+            muted
+            onLoadedMetadata={() => {
+              runningRef.current = true
+              startLoop()
+              sendLiveFrame(0)
+            }}
+            onPlay={() => {
+              runningRef.current = true
+              startLoop()
+              sendLiveFrame(frameNumberRef.current + 1)
+            }}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              width: '100%',
+              height: '100%',
+              objectFit: fitMode,
+              backgroundColor: '#000'
+            }}
+          />
+        )}
 
         {/* Full-Screen AI Bounding Box Canvas Overlay */}
-        <canvas
-          ref={overlayRef}
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            width: '100%',
-            height: '100%',
-            pointerEvents: 'none',
-            zIndex: 2
-          }}
-        />
+        {!liveAnnotatedFrame && (
+          <canvas
+            ref={overlayRef}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              width: '100%',
+              height: '100%',
+              pointerEvents: 'none',
+              zIndex: 2
+            }}
+          />
+        )}
 
         {/* ─── Top Floating HUD Bar ─── */}
         <div
@@ -1374,6 +1393,27 @@ export default function HenCombTrackingPage() {
               }}
             >
               <RefreshCw size={17} />
+            </button>
+
+            {/* Exit Full Screen */}
+            <button
+              type="button"
+              onClick={() => setIsFullScreenVideo(false)}
+              title="Exit Full Screen"
+              style={{
+                background: 'rgba(0,0,0,0.65)',
+                border: '1px solid rgba(255,255,255,0.25)',
+                color: '#fff',
+                borderRadius: '50%',
+                width: 38,
+                height: 38,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer'
+              }}
+            >
+              <Minimize2 size={17} />
             </button>
 
             {/* Close Camera Button */}
@@ -1558,6 +1598,24 @@ export default function HenCombTrackingPage() {
         onChange={(e) => handleVideoUpload(e, 'upload')}
         onClick={(e) => { (e.target as HTMLInputElement).value = '' }}
         accept="video/*"
+        style={{
+          position: 'fixed',
+          top: '-10000px',
+          left: '-10000px',
+          opacity: 0,
+          width: '1px',
+          height: '1px',
+          pointerEvents: 'none'
+        }}
+      />
+      {/* ─── Global Always-Mounted Native Mobile Camera Capture Input ─── */}
+      <input
+        id="hen-comb-camera-capture"
+        type="file"
+        accept="video/*"
+        capture="environment"
+        onChange={(e) => handleVideoUpload(e, 'record')}
+        onClick={(e) => { (e.target as HTMLInputElement).value = '' }}
         style={{
           position: 'fixed',
           top: '-10000px',
@@ -2321,35 +2379,80 @@ export default function HenCombTrackingPage() {
                 </div>
               </label>
 
-              {/* Card 3: Live Camera Stream (Real-Time AI Boxes) */}
+              {/* Card 3: Live Farm Camera & Direct Video Recording */}
               <div
                 id="card-live-camera"
                 className="ref-mode-btn"
-                onClick={() => startLiveCamera('environment')}
                 style={{
-                  padding: '32px 24px',
+                  padding: '28px 22px',
                   borderRadius: 20,
                   border: '1.5px solid rgba(59,130,246,0.35)',
                   background: 'linear-gradient(145deg, rgba(255,255,255,0.9), rgba(59,130,246,0.06))',
                   boxShadow: '0 8px 24px -4px rgba(59,130,246,0.12)',
-                  cursor: 'pointer',
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
-                  gap: 16,
+                  gap: 14,
                   position: 'relative',
                   transition: 'all 0.25s ease'
                 }}
               >
                 <div style={{ position: 'absolute', top: 12, right: 14, fontSize: '0.7rem', fontWeight: 800, padding: '3px 10px', borderRadius: 20, background: 'rgba(59,130,246,0.15)', color: '#2563eb', letterSpacing: '0.04em' }}>
-                  REAL-TIME WEBCAM
+                  FARM CAMERA
                 </div>
                 <div style={{ width: 62, height: 62, borderRadius: '50%', background: 'linear-gradient(135deg,#3b82f6,#1d4ed8)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 24px rgba(59,130,246,0.35)' }}>
                   <Camera size={30} color="white" />
                 </div>
                 <div style={{ textAlign: 'center' }}>
-                  <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-primary, #1e293b)' }}>Live Camera Stream</div>
-                  <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary, #475569)', marginTop: 6, lineHeight: 1.4 }}>Full-screen real-time hen comb tracking directly from phone camera</div>
+                  <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-primary, #1e293b)' }}>Live Farm Camera</div>
+                  <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary, #475569)', marginTop: 4, lineHeight: 1.4 }}>Shoot live farm video or count combs in real-time with camera</div>
+                </div>
+                <div style={{ display: 'flex', gap: 10, width: '100%', marginTop: 4, flexWrap: 'wrap' }}>
+                  <label
+                    htmlFor="hen-comb-camera-capture"
+                    style={{
+                      flex: '1 1 125px',
+                      padding: '10px 12px',
+                      borderRadius: 12,
+                      background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                      color: '#fff',
+                      fontSize: '0.84rem',
+                      fontWeight: 700,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 6,
+                      cursor: 'pointer',
+                      boxShadow: '0 4px 12px rgba(16,185,129,0.35)',
+                      userSelect: 'none',
+                      WebkitTapHighlightColor: 'transparent'
+                    }}
+                  >
+                    <Video size={16} />
+                    <span>Record Video</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => startLiveCamera('environment')}
+                    style={{
+                      flex: '1 1 125px',
+                      padding: '10px 12px',
+                      borderRadius: 12,
+                      background: 'rgba(59,130,246,0.12)',
+                      border: '1.5px solid rgba(59,130,246,0.5)',
+                      color: '#2563eb',
+                      fontSize: '0.84rem',
+                      fontWeight: 700,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 6,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <Camera size={16} />
+                    <span>Live Stream</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -2363,11 +2466,36 @@ export default function HenCombTrackingPage() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                   <div style={{ width: 14, height: 14, borderRadius: '50%', background: '#ef4444', animation: 'live-pulse 1.2s infinite' }} />
                   <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#10b981', margin: 0 }}>
-                    AI PROCESSED VIDEO (30 FPS)
+                    {streamMode === 'camera' ? 'LIVE AI CAMERA STREAM' : 'AI PROCESSED VIDEO (30 FPS)'}
                   </h3>
                 </div>
 
                 <div className="hen-video-controls" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  {streamMode === 'camera' && (
+                    <button
+                      type="button"
+                      onClick={handleFlipCamera}
+                      title="Flip Front / Rear Camera"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '9px 14px',
+                        background: 'rgba(59,130,246,0.15)',
+                        border: '1.5px solid rgba(59,130,246,0.5)',
+                        borderRadius: 10,
+                        color: '#3b82f6',
+                        cursor: 'pointer',
+                        fontWeight: 700,
+                        fontSize: '0.9rem',
+                        transition: 'all 0.2s ease'
+                      }}
+                    >
+                      <RefreshCw size={16} />
+                      <span>Flip Camera</span>
+                    </button>
+                  )}
+
                   <label
                     htmlFor="hen-comb-file-input"
                     title="Upload Video from Device"
@@ -2395,7 +2523,9 @@ export default function HenCombTrackingPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      if (streamMode === 'local_video' && videoRef.current) {
+                      if (streamMode === 'camera') {
+                        startLiveCamera(facingMode)
+                      } else if (streamMode === 'local_video' && videoRef.current) {
                         try {
                           fetch(`${getTrackerBaseUrl()}/reset`, { method: 'POST' }).catch(() => { })
                         } catch (e) { }
@@ -2484,6 +2614,38 @@ export default function HenCombTrackingPage() {
                         zIndex: 2
                       }}
                     />
+                  </div>
+                ) : streamMode === 'camera' ? (
+                  <div style={{ position: 'relative', width: '100%', height: '100%', minHeight: 440, display: 'flex', justifyContent: 'center', alignItems: 'center', background: '#0a0f1d' }}>
+                    {liveAnnotatedFrame ? (
+                      <img
+                        src={liveAnnotatedFrame}
+                        style={{ maxWidth: '100%', maxHeight: '75vh', objectFit: fitMode }}
+                        alt="Live AI Comb Stream"
+                      />
+                    ) : (
+                      <>
+                        <video
+                          ref={videoRef}
+                          playsInline
+                          autoPlay
+                          muted
+                          style={{ maxWidth: '100%', maxHeight: '75vh', objectFit: fitMode }}
+                        />
+                        <canvas
+                          ref={overlayRef}
+                          style={{
+                            position: 'absolute',
+                            top: 0,
+                            left: 0,
+                            width: '100%',
+                            height: '100%',
+                            pointerEvents: 'none',
+                            zIndex: 2
+                          }}
+                        />
+                      </>
+                    )}
                   </div>
                 ) : (
                   <div style={{ position: 'relative', width: '100%', height: '100%', minHeight: 440, display: 'flex', justifyContent: 'center', alignItems: 'center', background: '#0a0f1d', borderRadius: 14, overflow: 'hidden' }}>
