@@ -9,8 +9,8 @@ import { useTranslation } from 'react-i18next'
 export default function LoginPage() {
   const { login, isAuthenticated, loading } = useAuth()
   const navigate = useNavigate()
-  const [email, setEmail] = useState('admin@giotag.gov')
-  const [password, setPassword] = useState('Admin@123!')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [showPass, setShowPass] = useState(false)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -79,9 +79,6 @@ export default function LoginPage() {
 
   const demoAccounts = [
     { label: '⚡ Super Admin', email: 'admin@giotag.gov', password: 'Admin@123!' },
-    { label: 'Dept Admin', email: 'deptadmin@giotag.gov', password: 'DeptAdmin@123!' },
-    { label: 'Field Officer', email: 'officer1@giotag.gov', password: 'Officer@123!' },
-    { label: 'Viewer', email: 'viewer@giotag.gov', password: 'Viewer@123!' },
   ]
 
   return (

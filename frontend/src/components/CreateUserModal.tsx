@@ -29,7 +29,7 @@ export default function CreateUserModal({ onClose, onSuccess }: CreateUserModalP
     setLoading(true);
     try {
       await usersApi.create(formData);
-      toast.success('User created successfully!');
+      toast.success(`User created! Credentials sent to ${formData.email} & Admin.`);
       onSuccess();
     } catch (err: any) {
       toast.error(err.response?.data?.detail || err.message || 'Failed to create user');
@@ -95,6 +95,9 @@ export default function CreateUserModal({ onClose, onSuccess }: CreateUserModalP
               {loading ? <Loader2 size={16} className="spin" /> : <UserPlus size={16} />}
               Create User
             </button>
+            <p style={{ fontSize: 11, color: '#10b981', textAlign: 'center', marginTop: 8, fontWeight: 500 }}>
+              🔒 Login credentials (username & password) will be automatically emailed to the user and Admin.
+            </p>
           </div>
         </form>
       </div>

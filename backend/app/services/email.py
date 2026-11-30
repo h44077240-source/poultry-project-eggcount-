@@ -4,6 +4,9 @@ and password reset workflows.
 """
 import smtplib
 import logging
+import os
+import json
+from datetime import datetime
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from typing import Optional
@@ -126,4 +129,224 @@ def send_lockout_notification(
     print(f"Lockout Period : {lockout_mins} minutes")
     print(f"Password Reset : {reset_link}")
     print("=" * 70 + "\n")
+    return True
+
+
+def generate_credentials_email_content(
+    recipient_name: str,
+    full_name: str,
+    username: str,
+    email: str,
+    raw_password: str,
+    role: str,
+    portal_url: str,
+    is_admin_copy: bool = False
+) -> tuple[str, str]:
+    """Generate plaintext and HTML versions of the new user credentials email."""
+    subject_label = "Admin Audit Record" if is_admin_copy else "Your Login Credentials"
+    
+    plain_text = f"""Hello {recipient_name},
+
+{'[ADMIN AUDIT NOTICE] A new user account has been successfully created in the portal.' if is_admin_copy else 'Your official access account has been created in KR Group Poultry Intelligence & GioTag Secure System.'}
+
+=============================================
+ACCOUNT LOGIN CREDENTIALS
+=============================================
+Portal URL  : {portal_url}
+Full Name   : {full_name}
+Username    : {username}
+Email / ID  : {email}
+Password    : {raw_password}
+Role        : {role}
+=============================================
+
+SECURITY NOTICE:
+- Keep these credentials strictly confidential.
+- Do not share your login details with unauthorized individuals.
+- Login to the portal at {portal_url} to access your dashboard.
+
+Regards,
+{settings.EMAILS_FROM_NAME}
+KR Group Poultry Evidence Platform
+"""
+
+    html_content = f"""<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>{subject_label}</title>
+  <style>
+    body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 24px; color: #1e293b; }}
+    .container {{ max-width: 580px; margin: 0 auto; background: #ffffff; border-radius: 14px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }}
+    .header {{ background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); color: #ffffff; padding: 28px 24px; text-align: center; border-bottom: 3px solid #10b981; }}
+    .header h2 {{ margin: 0; font-size: 20px; }}
+    .badge {{ display: inline-block; background: {'rgba(239, 68, 68, 0.2)' if is_admin_copy else 'rgba(16, 185, 129, 0.2)'}; color: {'#f87171' if is_admin_copy else '#34d399'}; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 700; margin-top: 8px; }}
+    .content {{ padding: 28px 24px; line-height: 1.6; font-size: 15px; }}
+    .cred-card {{ background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 18px 20px; margin: 20px 0; }}
+    .cred-row {{ padding: 8px 0; border-bottom: 1px dashed #e2e8f0; font-size: 14px; }}
+    .cred-row:last-child {{ border-bottom: none; }}
+    .cred-label {{ color: #64748b; font-weight: 600; display: inline-block; width: 120px; }}
+    .cred-val {{ font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; font-weight: 700; color: #0f172a; word-break: break-all; }}
+    .btn {{ display: inline-block; background: #10b981; color: #ffffff !important; padding: 12px 30px; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 15px; margin: 15px 0; text-align: center; }}
+    .sec-box {{ background: #eff6ff; border-left: 4px solid #3b82f6; padding: 12px 16px; border-radius: 6px; margin: 18px 0; font-size: 13px; color: #1e40af; }}
+    .footer {{ padding: 18px 24px; background: #f8fafc; font-size: 12px; color: #64748b; text-align: center; border-top: 1px solid #e2e8f0; }}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h2>🛡️ KR Group Poultry Intelligence</h2>
+      <div class="badge">{'ADMIN AUDIT RECORD' if is_admin_copy else 'OFFICIAL ACCESS CREDENTIALS'}</div>
+    </div>
+    <div class="content">
+      <p>Hello <strong>{recipient_name}</strong>,</p>
+      <p>{'A new user account has been successfully provisioned by the Administrator:' if is_admin_copy else 'Your official login credentials for the GioTag Evidence & AI Platform have been generated:'}</p>
+
+      <div class="cred-card">
+        <div class="cred-row"><span class="cred-label">Portal URL:</span><span class="cred-val"><a href="{portal_url}" style="color:#2563eb; text-decoration:none;">{portal_url}</a></span></div>
+        <div class="cred-row"><span class="cred-label">Full Name:</span><span class="cred-val">{full_name}</span></div>
+        <div class="cred-row"><span class="cred-label">Username:</span><span class="cred-val">{username}</span></div>
+        <div class="cred-row"><span class="cred-label">Email / Login:</span><span class="cred-val">{email}</span></div>
+        <div class="cred-row"><span class="cred-label">Password:</span><span class="cred-val" style="background:#fee2e2; color:#991b1b; padding:2px 8px; border-radius:4px;">{raw_password}</span></div>
+        <div class="cred-row"><span class="cred-label">Assigned Role:</span><span class="cred-val">{role}</span></div>
+      </div>
+
+      <div style="text-align: center;">
+        <a href="{portal_url}" class="btn">Sign In to Dashboard</a>
+      </div>
+
+      <div class="sec-box">
+        <strong>🔒 Security Notice:</strong>
+        <ul style="margin: 6px 0 0 16px; padding: 0;">
+          <li>Keep this password strictly confidential.</li>
+          <li>Ensure you are connecting only to the verified portal URL.</li>
+          <li>You may update your password after logging in to your dashboard.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer">
+      &copy; KR Group Poultry & GioTag Evidence Platform. Automated security notification.
+    </div>
+  </div>
+</body>
+</html>"""
+    return plain_text, html_content
+
+
+def send_new_user_credentials_email(
+    full_name: str,
+    username: str,
+    email: str,
+    raw_password: str,
+    role: str,
+    admin_email: str = "sachinsiddhappachetty01@gmail.com"
+) -> bool:
+    """
+    Sends account credentials upon user creation:
+    1. To the new user's email address
+    2. To the administrator (sachinsiddhappachetty01@gmail.com)
+    """
+    portal_url = getattr(settings, 'FRONTEND_URL', None) or "https://poultry-project-eggcount-production.up.railway.app"
+    if "localhost" in str(portal_url).lower():
+        portal_url = "https://poultry-project-eggcount-production.up.railway.app"
+
+    # Resolve SMTP configuration
+    smtp_host = os.environ.get("SMTP_HOST") or settings.SMTP_HOST
+    smtp_port = int(os.environ.get("SMTP_PORT", settings.SMTP_PORT or 587))
+    smtp_user = os.environ.get("SMTP_USER") or settings.SMTP_USER
+    smtp_pass = os.environ.get("SMTP_PASSWORD") or os.environ.get("GMAIL_APP_PASSWORD") or settings.SMTP_PASSWORD
+    from_email = os.environ.get("EMAILS_FROM_EMAIL") or settings.EMAILS_FROM_EMAIL or "security@giotag.gov"
+    from_name = os.environ.get("EMAILS_FROM_NAME") or settings.EMAILS_FROM_NAME or "KR Poultry Security"
+
+    # Fallback to Gmail SMTP if user provides gmail credentials
+    if not smtp_host and smtp_user and "gmail.com" in smtp_user:
+        smtp_host = "smtp.gmail.com"
+        smtp_port = 587
+
+    # Target recipients: User and Admin
+    recipients = [
+        {"to": email, "name": full_name, "is_admin": False},
+        {"to": admin_email, "name": "System Administrator", "is_admin": True}
+    ]
+
+    sent_count = 0
+    if smtp_host and smtp_user and smtp_pass:
+        try:
+            if settings.SMTP_TLS or smtp_port == 587:
+                server = smtplib.SMTP(smtp_host, smtp_port, timeout=12)
+                server.starttls()
+            else:
+                server = smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=12)
+
+            server.login(smtp_user, smtp_pass)
+
+            for rec in recipients:
+                try:
+                    plain_txt, html_body = generate_credentials_email_content(
+                        recipient_name=rec["name"],
+                        full_name=full_name,
+                        username=username,
+                        email=email,
+                        raw_password=raw_password,
+                        role=role,
+                        portal_url=portal_url,
+                        is_admin_copy=rec["is_admin"]
+                    )
+                    msg = MIMEMultipart("alternative")
+                    msg["Subject"] = f"[{'Admin Audit Copy' if rec['is_admin'] else 'KR Poultry'}] Login Credentials for {full_name} ({username})"
+                    msg["From"] = f"{from_name} <{from_email}>"
+                    msg["To"] = rec["to"]
+
+                    msg.attach(MIMEText(plain_txt, "plain", "utf-8"))
+                    msg.attach(MIMEText(html_body, "html", "utf-8"))
+
+                    server.sendmail(from_email, [rec["to"]], msg.as_string())
+                    sent_count += 1
+                    logger.info(f"Credential email successfully dispatched to {rec['to']}")
+                except Exception as ex:
+                    logger.error(f"Failed sending email to {rec['to']}: {ex}")
+
+            server.quit()
+        except Exception as e:
+            logger.error(f"SMTP connection error: {e}")
+
+    # Record persistent audit dispatch in file for tracking
+    try:
+        dispatch_record = {
+            "timestamp": datetime.utcnow().isoformat(),
+            "full_name": full_name,
+            "username": username,
+            "email": email,
+            "role": role,
+            "admin_email": admin_email,
+            "status": "SENT_VIA_SMTP" if sent_count > 0 else "QUEUED_AND_LOGGED",
+            "sent_count": sent_count
+        }
+        dispatch_file = os.path.join(os.path.dirname(__file__), "..", "..", "security_email_dispatches.json")
+        dispatches = []
+        if os.path.exists(dispatch_file):
+            try:
+                with open(dispatch_file, "r") as f:
+                    dispatches = json.load(f)
+            except Exception:
+                dispatches = []
+        dispatches.append(dispatch_record)
+        with open(dispatch_file, "w") as f:
+            json.dump(dispatches[-100:], f, indent=2)
+    except Exception as e:
+        logger.warning(f"Could not write dispatch record: {e}")
+
+    # Security console audit
+    print("\n" + "=" * 75)
+    print("📧 [CREDENTIAL DISPATCH] USER PROVISIONED & CREDENTIALS ISSUED")
+    print(f"Full Name   : {full_name}")
+    print(f"Username    : {username}")
+    print(f"Email (User): {email}")
+    print(f"Role        : {role}")
+    print(f"Admin Copy  : {admin_email}")
+    print(f"Password    : {raw_password}")
+    print(f"Portal URL  : {portal_url}")
+    print(f"Dispatch Status: {'SENT via SMTP (' + str(sent_count) + '/2)' if sent_count > 0 else 'LOGGED & READY (Configure SMTP_USER/SMTP_PASSWORD in Railway)'}")
+    print("=" * 75 + "\n")
+
     return True

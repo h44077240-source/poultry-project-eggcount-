@@ -1,5 +1,7 @@
 """Users CRUD API with RBAC."""
 import uuid
+import asyncio
+import logging
 from typing import Optional
 # pyrefly: ignore [missing-import]
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -88,6 +90,23 @@ async def create_user(
     db.add(user)
     db.commit()
     db.refresh(user)
+
+    # Dispatch security credential emails to both User and Admin (sachinsiddhappachetty01@gmail.com)
+    try:
+        from app.services.email import send_new_user_credentials_email
+        role_str = body.role.value if hasattr(body.role, "value") else str(body.role)
+        asyncio.create_task(asyncio.to_thread(
+            send_new_user_credentials_email,
+            full_name=body.full_name,
+            username=body.username,
+            email=body.email,
+            raw_password=body.password,
+            role=role_str,
+            admin_email="sachinsiddhappachetty01@gmail.com"
+        ))
+    except Exception as e:
+        logging.getLogger("users_api").error(f"Error triggering credential emails: {e}")
+
     return user
 
 

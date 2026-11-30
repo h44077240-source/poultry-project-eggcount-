@@ -35,6 +35,11 @@ backend/uploads/*
 
 # Blockchain local ledger
 backend/app/blockchain/ledger_data.json
+backend/security_email_dispatches.json
+backend/cache_tracks/*.json
+cache_tracks/*.json
+!backend/cache_tracks/.gitkeep
+!cache_tracks/.gitkeep
 
 # Node / Frontend
 node_modules/
