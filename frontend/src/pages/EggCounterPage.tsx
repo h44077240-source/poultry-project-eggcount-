@@ -1,6 +1,14 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import exifr from 'exifr'
+import toast from 'react-hot-toast'
 import { aiApi } from '../services/api'
+import {
+  EggGeoLocationInfo,
+  reverseGeocodePlace,
+  stampWhiteGeoFooter,
+  combineAndStampDualImages,
+} from '../utils/eggGeoStamp'
 import {
   UploadCloud,
   Image as ImageIcon,
@@ -19,6 +27,9 @@ import {
   History,
   Egg,
   Package,
+  MapPin,
+  Download,
+  Eye,
 } from 'lucide-react'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -113,6 +124,33 @@ export default function EggCounterPage() {
   const [eggSessions, setEggSessions] = useState<any[]>([])
   const [loadingSessions, setLoadingSessions] = useState(false)
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null)
+
+  // Geo-location + White-Space Footer Stamping State
+  const [geoLocation, setGeoLocation] = useState<EggGeoLocationInfo>({
+    lat: null,
+    lng: null,
+    placeTitle: 'Detecting GPS location...',
+    address: '',
+    timestamp: new Date(),
+    source: 'pending',
+  })
+  const [manualPlaceOverride, setManualPlaceOverride] = useState<string>('')
+  const [locatingGps, setLocatingGps] = useState<boolean>(false)
+  const [useAnnotatedBoxes, setUseAnnotatedBoxes] = useState<boolean>(true)
+  const [stampedSingleUrl, setStampedSingleUrl] = useState<string | null>(null)
+  const [stampedTopUrl, setStampedTopUrl] = useState<string | null>(null)
+  const [stampedSideUrl, setStampedSideUrl] = useState<string | null>(null)
+  const [stampedCombinedUrl, setStampedCombinedUrl] = useState<string | null>(null)
+  const [stampedBlobMap, setStampedBlobMap] = useState<{
+    single?: Blob
+    top?: Blob
+    side?: Blob
+    combined?: Blob
+  }>({})
+  const [stampingImage, setStampingImage] = useState<boolean>(false)
+  const [savingImage, setSavingImage] = useState<boolean>(false)
+  const [previewModalUrl, setPreviewModalUrl] = useState<string | null>(null)
+  const uploadedSessionImgRef = useRef<string | null>(null)
 
   const fetchEggSessions = useCallback(async () => {
     try {
@@ -246,6 +284,318 @@ export default function EggCounterPage() {
       stopCamera()
     }
   }, [])
+
+  const effectiveLocation: EggGeoLocationInfo = useMemo(() => {
+    const custom = manualPlaceOverride.trim()
+    if (!custom) return geoLocation
+    return {
+      ...geoLocation,
+      placeTitle: custom,
+      address: geoLocation.address ? `${custom} — ${geoLocation.address}` : custom,
+    }
+  }, [geoLocation, manualPlaceOverride])
+
+  const refreshGpsLocation = useCallback(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return
+    setLocatingGps(true)
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6))
+        const lng = Number(pos.coords.longitude.toFixed(6))
+        const acc = Math.round(pos.coords.accuracy || 10)
+        const details = await reverseGeocodePlace(lat, lng)
+        setGeoLocation((prev) => ({
+          ...prev,
+          lat,
+          lng,
+          acc,
+          placeTitle: details.placeTitle,
+          address: details.address,
+          village: details.village,
+          district: details.district,
+          state: details.state,
+          postcode: details.postcode,
+          country: details.country,
+          timestamp: new Date(),
+          source: prev.source === 'exif' ? 'exif' : 'gps',
+        }))
+        setLocatingGps(false)
+      },
+      () => {
+        setGeoLocation((prev) =>
+          prev.lat !== null
+            ? prev
+            : {
+                ...prev,
+                placeTitle: manualPlaceOverride.trim() || 'Poultry Farm Upload Point',
+                address: manualPlaceOverride.trim() || 'Enable browser GPS for exact coordinates',
+                timestamp: new Date(),
+                source: 'manual',
+              }
+        )
+        setLocatingGps(false)
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 180000 }
+    )
+  }, [manualPlaceOverride])
+
+  useEffect(() => {
+    refreshGpsLocation()
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return
+    const watchId = navigator.geolocation.watchPosition(
+      async (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6))
+        const lng = Number(pos.coords.longitude.toFixed(6))
+        const acc = Math.round(pos.coords.accuracy || 10)
+        setGeoLocation((prev) => {
+          if (prev.source === 'exif') return prev
+          return { ...prev, lat, lng, acc }
+        })
+      },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 60000 }
+    )
+    return () => {
+      navigator.geolocation.clearWatch(watchId)
+    }
+  }, [refreshGpsLocation])
+
+  const inspectFileGeoAndTime = async (file: File) => {
+    try {
+      let exifDate = new Date()
+      try {
+        const parsed = await exifr.parse(file)
+        if (parsed?.DateTimeOriginal) {
+          const d = new Date(parsed.DateTimeOriginal)
+          if (!isNaN(d.getTime())) exifDate = d
+        }
+      } catch {}
+
+      try {
+        const gps = await exifr.gps(file)
+        if (gps && typeof gps.latitude === 'number' && typeof gps.longitude === 'number') {
+          const lat = Number(gps.latitude.toFixed(6))
+          const lng = Number(gps.longitude.toFixed(6))
+          const details = await reverseGeocodePlace(lat, lng)
+          setGeoLocation({
+            lat,
+            lng,
+            acc: 5,
+            placeTitle: details.placeTitle,
+            address: details.address,
+            village: details.village,
+            district: details.district,
+            state: details.state,
+            postcode: details.postcode,
+            country: details.country,
+            timestamp: exifDate,
+            source: 'exif',
+          })
+          return
+        }
+      } catch {}
+
+      setGeoLocation((prev) => ({ ...prev, timestamp: new Date(), source: prev.lat !== null ? 'gps' : prev.source }))
+      if (geoLocation.lat === null) refreshGpsLocation()
+    } catch {}
+  }
+
+  const persistStampedImageToSession = useCallback(async (sessionId: string, blob: Blob, loc: EggGeoLocationInfo) => {
+    if (!sessionId || uploadedSessionImgRef.current === sessionId) return
+    uploadedSessionImgRef.current = sessionId
+    try {
+      const fd = new FormData()
+      fd.append('file', blob, `egg_${sessionId}.jpg`)
+      if (loc.address || loc.placeTitle) {
+        fd.append('location_name', loc.address || loc.placeTitle)
+      }
+      if (loc.lat !== null) fd.append('latitude', String(loc.lat))
+      if (loc.lng !== null) fd.append('longitude', String(loc.lng))
+      await aiApi.uploadEggStampedImage(sessionId, fd)
+      fetchEggSessions()
+    } catch (err) {
+      uploadedSessionImgRef.current = null
+      console.warn('Could not persist stamped egg image to session:', err)
+    }
+  }, [fetchEggSessions])
+
+  // Auto-generate White-Space Geo-Tagged Image(s) whenever analysis results or location update
+  useEffect(() => {
+    let cancelled = false
+    const runStamp = async () => {
+      if (!openaiResult && !yoloResult) {
+        setStampedSingleUrl(null)
+        setStampedTopUrl(null)
+        setStampedSideUrl(null)
+        setStampedCombinedUrl(null)
+        setStampedBlobMap({})
+        return
+      }
+
+      setStampingImage(true)
+      try {
+        const captureTime = (openaiResult as any)?.created_at
+          ? new Date((openaiResult as any).created_at)
+          : (yoloResult as any)?.created_at
+          ? new Date((yoloResult as any).created_at)
+          : effectiveLocation.timestamp || new Date()
+        const stampLoc: EggGeoLocationInfo = {
+          ...effectiveLocation,
+          timestamp: isNaN(captureTime.getTime()) ? new Date() : captureTime,
+        }
+
+        if (mode === 'dual_ai' && openaiResult) {
+          const autoSwapped = Boolean((openaiResult as any).auto_swapped)
+          const rawTopSrc = (autoSwapped ? sidePreviewUrl : topPreviewUrl) || topPreviewUrl || sidePreviewUrl || ''
+          const rawSideSrc = (autoSwapped ? topPreviewUrl : sidePreviewUrl) || sidePreviewUrl || topPreviewUrl || ''
+          const topSrc =
+            (useAnnotatedBoxes && (openaiResult as any).top_annotated_image) || rawTopSrc
+          const sideSrc =
+            (useAnnotatedBoxes && (openaiResult as any).side_annotated_image) || rawSideSrc
+
+          const baseMeta = {
+            location: stampLoc,
+            eggCount: openaiResult.egg_count || 0,
+            trayCount: openaiResult.tray_count || 0,
+            expectedEggCount: openaiResult.expected_egg_count,
+            missingEggCount: openaiResult.missing_egg_count,
+          }
+
+          const [topStamped, sideStamped, combinedStamped] = await Promise.all([
+            topSrc ? stampWhiteGeoFooter(topSrc, { ...baseMeta, viewLabel: 'Top View (Stacks)' }) : Promise.resolve(null),
+            sideSrc ? stampWhiteGeoFooter(sideSrc, { ...baseMeta, viewLabel: 'Side View (Layers)' }) : Promise.resolve(null),
+            topSrc && sideSrc
+              ? combineAndStampDualImages(topSrc, sideSrc, { ...baseMeta, viewLabel: 'Dual View Verification' })
+              : Promise.resolve(null),
+          ])
+
+          if (cancelled) return
+          setStampedTopUrl(topStamped?.dataUrl || null)
+          setStampedSideUrl(sideStamped?.dataUrl || null)
+          setStampedCombinedUrl(combinedStamped?.dataUrl || topStamped?.dataUrl || sideStamped?.dataUrl || null)
+          setStampedSingleUrl(null)
+          const mainBlob = combinedStamped?.blob || topStamped?.blob || sideStamped?.blob
+          setStampedBlobMap({
+            top: topStamped?.blob,
+            side: sideStamped?.blob,
+            combined: mainBlob,
+          })
+
+          const sid = (openaiResult as any)?.session_id
+          if (sid && mainBlob) {
+            persistStampedImageToSession(sid, mainBlob, stampLoc)
+          }
+        } else if (openaiResult && previewUrl) {
+          const res = await stampWhiteGeoFooter(previewUrl, {
+            location: stampLoc,
+            eggCount: openaiResult.egg_count || 0,
+            trayCount: openaiResult.tray_count || 0,
+            expectedEggCount: openaiResult.expected_egg_count,
+            missingEggCount: openaiResult.missing_egg_count,
+            viewLabel: 'Egg Count Verification',
+          })
+          if (cancelled) return
+          setStampedSingleUrl(res.dataUrl)
+          setStampedBlobMap({ single: res.blob })
+          const sid = (openaiResult as any)?.session_id
+          if (sid) persistStampedImageToSession(sid, res.blob, stampLoc)
+        } else if (yoloResult) {
+          const annotatedSrc = yoloResult.result_image
+            ? (yoloResult.result_image.startsWith('data:')
+                ? yoloResult.result_image
+                : `data:image/jpeg;base64,${yoloResult.result_image}`)
+            : ''
+          const chosenSrc = (useAnnotatedBoxes && annotatedSrc) || previewUrl || annotatedSrc
+          if (chosenSrc) {
+            const res = await stampWhiteGeoFooter(chosenSrc, {
+              location: stampLoc,
+              eggCount: yoloResult.egg_count ?? 0,
+              trayCount: yoloResult.tray_count ?? 0,
+              expectedEggCount: yoloResult.expected_egg_count,
+              missingEggCount: yoloResult.missing_egg_count,
+              viewLabel: 'Egg Detection Scan',
+            })
+            if (cancelled) return
+            setStampedSingleUrl(res.dataUrl)
+            setStampedBlobMap({ single: res.blob })
+            const sid = (yoloResult as any)?.session_id
+            if (sid) persistStampedImageToSession(sid, res.blob, stampLoc)
+          }
+        }
+      } catch (err) {
+        console.warn('Geo footer stamping notice:', err)
+      } finally {
+        if (!cancelled) setStampingImage(false)
+      }
+    }
+
+    runStamp()
+    return () => {
+      cancelled = true
+    }
+  }, [
+    openaiResult,
+    yoloResult,
+    mode,
+    previewUrl,
+    topPreviewUrl,
+    sidePreviewUrl,
+    useAnnotatedBoxes,
+    effectiveLocation,
+    persistStampedImageToSession,
+  ])
+
+  const triggerImageDownload = async (
+    targetKey: 'single' | 'top' | 'side' | 'combined',
+    filenamePrefix: string
+  ) => {
+    setSavingImage(true)
+    try {
+      const dataUrl =
+        targetKey === 'single'
+          ? stampedSingleUrl
+          : targetKey === 'top'
+          ? stampedTopUrl
+          : targetKey === 'side'
+          ? stampedSideUrl
+          : stampedCombinedUrl
+      const blob = stampedBlobMap[targetKey]
+
+      if (!dataUrl && !blob) {
+        toast.error('Image is still preparing. Please wait a second.')
+        return
+      }
+
+      const now = effectiveLocation.timestamp || new Date()
+      const stampStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+        now.getDate()
+      ).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}-${String(now.getMinutes()).padStart(
+        2,
+        '0'
+      )}-${String(now.getSeconds()).padStart(2, '0')}`
+      const fileName = `${filenamePrefix}_${stampStr}.jpg`
+
+      const href = blob ? URL.createObjectURL(blob) : dataUrl!
+      const link = document.createElement('a')
+      link.href = href
+      link.download = fileName
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      if (blob) setTimeout(() => URL.revokeObjectURL(href), 2000)
+
+      const sid = (openaiResult as any)?.session_id || (yoloResult as any)?.session_id
+      if (sid && blob) {
+        await persistStampedImageToSession(sid, blob, effectiveLocation)
+      }
+
+      setSaveSuccessMsg('Saved Geo-Tagged image with Location, Date & Time!')
+      toast.success('Image saved with Location, Date & Time!')
+      setTimeout(() => setSaveSuccessMsg(null), 4000)
+    } finally {
+      setSavingImage(false)
+    }
+  }
 
   const stopCameraStreamOnly = () => {
     if (streamRef.current) {
@@ -610,6 +960,8 @@ export default function EggCounterPage() {
     canvas.toBlob((blob) => {
       if (!blob) return
       const file = new File([blob], `camera_scan_${Date.now()}.jpg`, { type: 'image/jpeg' })
+      uploadedSessionImgRef.current = null
+      setGeoLocation((prev) => ({ ...prev, timestamp: new Date() }))
 
       if (mode === 'dual_ai') {
         if (activeUploadContext === 'top') {
@@ -624,7 +976,7 @@ export default function EggCounterPage() {
         setPreviewUrl(URL.createObjectURL(file))
 
         const stats = lastStatsRef.current
-        setYoloResult({
+        const capturedResult = {
           success: true,
           tray_count: stats.tray_count,
           egg_count: stats.egg_count,
@@ -633,21 +985,35 @@ export default function EggCounterPage() {
           hen_count: stats.hen_count,
           confidence: stats.confidence || 0.85,
           detections: lastDetectionsRef.current,
-          result_image: lastResultImageRef.current || ''
-        })
+          result_image: lastResultImageRef.current || '',
+        }
+        setYoloResult(capturedResult)
         setOpenaiResult(null)
         setStatus(`Live Capture Complete! ${stats.egg_count} eggs detected.`)
-        // Auto-save live camera session
-        aiApi.createEggSession({
-          source_type: 'LIVE_CAMERA',
-          image_filename: 'live_camera_capture.jpg',
-          tray_count: stats.tray_count,
-          egg_count: stats.egg_count,
-          expected_egg_count: stats.expected_egg_count,
-          missing_egg_count: stats.missing_egg_count,
-          detection_mode: 'live_scanner',
-          confidence: stats.confidence || 0.85
-        }).then(() => fetchEggSessions()).catch(() => {})
+        // Auto-save live camera session with Geo-Location
+        aiApi
+          .createEggSession({
+            source_type: 'LIVE_CAMERA',
+            image_filename: file.name,
+            tray_count: stats.tray_count,
+            egg_count: stats.egg_count,
+            expected_egg_count: stats.expected_egg_count,
+            missing_egg_count: stats.missing_egg_count,
+            detection_mode: 'live_scanner',
+            confidence: stats.confidence || 0.85,
+            location_name: effectiveLocation.address || effectiveLocation.placeTitle,
+            latitude: effectiveLocation.lat,
+            longitude: effectiveLocation.lng,
+          })
+          .then((resp) => {
+            if (resp?.data?.id) {
+              setYoloResult((prev) =>
+                prev ? ({ ...prev, session_id: resp.data.id, created_at: resp.data.created_at } as any) : prev
+              )
+            }
+            fetchEggSessions()
+          })
+          .catch(() => {})
       }
       stopCamera()
     }, 'image/jpeg', 0.92)
@@ -655,6 +1021,8 @@ export default function EggCounterPage() {
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
+      const firstFile = e.target.files[0]
+      inspectFileGeoAndTime(firstFile)
       if (mode === 'dual_ai') {
         if (e.target.files.length >= 2) {
           const top = e.target.files[0]
@@ -713,9 +1081,19 @@ export default function EggCounterPage() {
     setLoading(true)
     setError(null)
     setStatus('Analyzing image…')
+    uploadedSessionImgRef.current = null
+    setGeoLocation((prev) => ({
+      ...prev,
+      timestamp: prev.source === 'exif' ? prev.timestamp : new Date(),
+    }))
 
     const formData = new FormData()
     formData.append('target', target)
+    if (effectiveLocation.address || effectiveLocation.placeTitle) {
+      formData.append('location_name', effectiveLocation.address || effectiveLocation.placeTitle)
+    }
+    if (effectiveLocation.lat !== null) formData.append('latitude', String(effectiveLocation.lat))
+    if (effectiveLocation.lng !== null) formData.append('longitude', String(effectiveLocation.lng))
 
     try {
       if (mode === 'openai') {
@@ -1224,7 +1602,70 @@ export default function EggCounterPage() {
       >
         {/* ─── Upload Section ──────────────────────────────────────────── */}
         <div className="card">
-          <h2 style={{ fontSize: '1.1rem', marginBottom: 16 }}>{t('eggCounter.uploadTitle')}</h2>
+          <h2 style={{ fontSize: '1.1rem', marginBottom: 12 }}>{t('eggCounter.uploadTitle')}</h2>
+
+          {/* Auto Geo-Location & Timestamp Status Strip */}
+          <div
+            style={{
+              marginBottom: 14,
+              padding: '10px 12px',
+              borderRadius: 10,
+              background: effectiveLocation.lat !== null ? 'rgba(16, 185, 129, 0.08)' : 'var(--bg-elevated)',
+              border: effectiveLocation.lat !== null ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid var(--border-subtle)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                <MapPin size={15} color="#ef4444" />
+                <span>{effectiveLocation.placeTitle || 'Detecting Location...'}</span>
+              </div>
+              <button
+                type="button"
+                onClick={refreshGpsLocation}
+                disabled={locatingGps}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  padding: '4px 10px',
+                  borderRadius: 6,
+                  border: '1px solid var(--border-subtle)',
+                  background: 'var(--bg-base)',
+                  color: 'var(--text-primary)',
+                  fontSize: '0.74rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <RefreshCw size={12} className={locatingGps ? 'animate-spin' : ''} />
+                <span>{locatingGps ? 'Locating...' : 'Refresh GPS'}</span>
+              </button>
+            </div>
+            {effectiveLocation.lat !== null && effectiveLocation.lng !== null && (
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                GPS: {effectiveLocation.lat.toFixed(5)}, {effectiveLocation.lng.toFixed(5)}
+                {effectiveLocation.acc ? ` (±${Math.round(effectiveLocation.acc)}m)` : ''} • Auto-stamps Location, Date & Time on saved image
+              </div>
+            )}
+            <input
+              type="text"
+              value={manualPlaceOverride}
+              onChange={(e) => setManualPlaceOverride(e.target.value)}
+              placeholder="Optional: Add shed / place name (e.g., Shed 2, Namakkal Farm)"
+              style={{
+                width: '100%',
+                padding: '6px 10px',
+                borderRadius: 6,
+                border: '1px solid var(--border-subtle)',
+                background: 'var(--bg-base)',
+                color: 'var(--text-primary)',
+                fontSize: '0.78rem',
+              }}
+            />
+          </div>
 
           {/* Hidden file inputs */}
           <input
@@ -1880,30 +2321,59 @@ export default function EggCounterPage() {
                 </div>
               )}
 
-              {/* Preview image */}
-              {mode !== 'dual_ai' && previewUrl && (
+              {/* Stamped Preview image with White Geo-Location, Date & Time Footer */}
+              {mode !== 'dual_ai' && (stampedSingleUrl || previewUrl) && (
                 <div style={{ marginTop: 16 }}>
-                  <div
-                    style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginBottom: 8 }}
-                  >
-                    {t('eggCounter.uploadedImage')}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                    <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                      {t('eggCounter.uploadedImage')} (Geo-Stamped with Location, Date & Time)
+                    </div>
+                    {stampingImage && (
+                      <span style={{ fontSize: '0.76rem', color: '#3b82f6', fontWeight: 600 }}>
+                        Adding white geo footer...
+                      </span>
+                    )}
                   </div>
                   <img
-                    src={previewUrl}
-                    alt="Analyzed"
+                    src={stampedSingleUrl || previewUrl || ''}
+                    alt="Analyzed Geo-Stamped"
+                    onClick={() => setPreviewModalUrl(stampedSingleUrl || previewUrl || null)}
                     style={{
                       width: '100%',
-                      maxHeight: 360,
+                      maxHeight: 460,
                       objectFit: 'contain',
                       borderRadius: 8,
                       border: '1px solid var(--border-subtle)',
+                      background: '#ffffff',
+                      cursor: 'pointer',
                     }}
                   />
+                  <div style={{ marginTop: 12, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={savingImage || stampingImage}
+                      onClick={() => triggerImageDownload('single', 'egg_count_geotagged')}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 8,
+                        flex: 1,
+                        minWidth: 220,
+                        padding: '10px 16px',
+                        fontWeight: 700,
+                      }}
+                    >
+                      <Download size={17} />
+                      <span>{savingImage ? 'Saving Image...' : 'Save Image (Location, Date & Time)'}</span>
+                    </button>
+                  </div>
                 </div>
               )}
 
-              {/* Preview images for Dual AI */}
-              {mode === 'dual_ai' && (topPreviewUrl || sidePreviewUrl) && (
+              {/* Stamped Preview images for Dual AI */}
+              {mode === 'dual_ai' && (topPreviewUrl || sidePreviewUrl || stampedTopUrl || stampedSideUrl) && (
                 <div style={{ marginTop: 16, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                   {openaiResult && (openaiResult as any).num_stacks !== undefined && (
                     <div style={{
@@ -1936,27 +2406,75 @@ export default function EggCounterPage() {
                       )}
                     </div>
                   )}
+
+                  {/* Toggle AI Boxes vs Clean Original Photo + White Geo Footer */}
+                  <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                    <div style={{ display: 'flex', gap: 6, background: 'var(--bg-elevated)', padding: 4, borderRadius: 8, border: '1px solid var(--border-subtle)' }}>
+                      <button
+                        type="button"
+                        onClick={() => setUseAnnotatedBoxes(true)}
+                        style={{
+                          padding: '5px 12px',
+                          borderRadius: 6,
+                          border: 'none',
+                          fontSize: '0.78rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          background: useAnnotatedBoxes ? 'var(--brand-500)' : 'transparent',
+                          color: useAnnotatedBoxes ? '#fff' : 'var(--text-secondary)',
+                        }}
+                      >
+                        AI Detected Image + Geo Footer
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setUseAnnotatedBoxes(false)}
+                        style={{
+                          padding: '5px 12px',
+                          borderRadius: 6,
+                          border: 'none',
+                          fontSize: '0.78rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          background: !useAnnotatedBoxes ? 'var(--brand-500)' : 'transparent',
+                          color: !useAnnotatedBoxes ? '#fff' : 'var(--text-secondary)',
+                        }}
+                      >
+                        Original Uploaded Image + Geo Footer
+                      </button>
+                    </div>
+                    {stampingImage && (
+                      <span style={{ fontSize: '0.76rem', color: '#3b82f6', fontWeight: 600 }}>
+                        Generating white location footer...
+                      </span>
+                    )}
+                  </div>
+
                   {((openaiResult as any)?.top_annotated_image || topPreviewUrl || sidePreviewUrl) && (
                     <div>
                       <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span>Top View {(openaiResult as any)?.top_annotated_image ? 'AI Detections (Stacks)' : 'Image'}</span>
+                        <span>Top View {(openaiResult as any)?.top_annotated_image && useAnnotatedBoxes ? 'AI Detections' : 'Uploaded Photo'}</span>
                         {(openaiResult as any)?.num_stacks !== undefined && (
                           <span style={{ color: '#10b981', fontWeight: 600 }}>{(openaiResult as any).num_stacks} Stacks</span>
                         )}
                       </div>
                       <img
                         src={
-                          (openaiResult as any)?.top_annotated_image ||
+                          stampedTopUrl ||
+                          (useAnnotatedBoxes ? (openaiResult as any)?.top_annotated_image : null) ||
                           ((openaiResult as any)?.auto_swapped ? sidePreviewUrl : topPreviewUrl) ||
                           topPreviewUrl || ''
                         }
-                        alt="Top View"
+                        alt="Top View Geo-Stamped"
+                        onClick={() => setPreviewModalUrl(stampedTopUrl || (openaiResult as any)?.top_annotated_image || topPreviewUrl || null)}
                         style={{
                           width: '100%',
-                          maxHeight: 280,
+                          maxHeight: 340,
                           objectFit: 'contain',
                           borderRadius: 8,
                           border: '1px solid var(--border-subtle)',
+                          background: '#ffffff',
+                          cursor: 'pointer',
                         }}
                       />
                     </div>
@@ -1964,28 +2482,75 @@ export default function EggCounterPage() {
                   {((openaiResult as any)?.side_annotated_image || sidePreviewUrl || topPreviewUrl) && (
                     <div>
                       <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span>Side View {(openaiResult as any)?.side_annotated_image ? 'AI Detections (Layers)' : 'Image'}</span>
+                        <span>Side View {(openaiResult as any)?.side_annotated_image && useAnnotatedBoxes ? 'AI Detections' : 'Uploaded Photo'}</span>
                         {(openaiResult as any)?.stack_height !== undefined && (
                           <span style={{ color: '#10b981', fontWeight: 600 }}>{(openaiResult as any).stack_height} Layers</span>
                         )}
                       </div>
                       <img
                         src={
-                          (openaiResult as any)?.side_annotated_image ||
+                          stampedSideUrl ||
+                          (useAnnotatedBoxes ? (openaiResult as any)?.side_annotated_image : null) ||
                           ((openaiResult as any)?.auto_swapped ? topPreviewUrl : sidePreviewUrl) ||
                           sidePreviewUrl || ''
                         }
-                        alt="Side View"
+                        alt="Side View Geo-Stamped"
+                        onClick={() => setPreviewModalUrl(stampedSideUrl || (openaiResult as any)?.side_annotated_image || sidePreviewUrl || null)}
                         style={{
                           width: '100%',
-                          maxHeight: 280,
+                          maxHeight: 340,
                           objectFit: 'contain',
                           borderRadius: 8,
                           border: '1px solid var(--border-subtle)',
+                          background: '#ffffff',
+                          cursor: 'pointer',
                         }}
                       />
                     </div>
                   )}
+
+                  {/* Save / Download Action Buttons for Dual View */}
+                  <div style={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 4 }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={savingImage || stampingImage}
+                      onClick={() => triggerImageDownload('combined', 'egg_count_dual_geotagged')}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 8,
+                        flex: 2,
+                        minWidth: 230,
+                        padding: '10px 16px',
+                        fontWeight: 700,
+                      }}
+                    >
+                      <Download size={17} />
+                      <span>{savingImage ? 'Saving Image...' : 'Save Image (Top + Side with Location, Date & Time)'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={savingImage || stampingImage || !stampedTopUrl}
+                      onClick={() => triggerImageDownload('top', 'egg_top_view_geotagged')}
+                      style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '10px 14px', fontSize: '0.84rem', fontWeight: 600 }}
+                    >
+                      <Download size={15} />
+                      <span>Save Top</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={savingImage || stampingImage || !stampedSideUrl}
+                      onClick={() => triggerImageDownload('side', 'egg_side_view_geotagged')}
+                      style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '10px 14px', fontSize: '0.84rem', fontWeight: 600 }}
+                    >
+                      <Download size={15} />
+                      <span>Save Side</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -2068,20 +2633,88 @@ export default function EggCounterPage() {
                 </div>
               </div>
 
-              <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginBottom: 8 }}>
-                {t('eggCounter.processedImage')}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+                <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                  {t('eggCounter.processedImage')} (Geo-Stamped)
+                </div>
+                <div style={{ display: 'flex', gap: 6, background: 'var(--bg-elevated)', padding: 3, borderRadius: 8, border: '1px solid var(--border-subtle)' }}>
+                  <button
+                    type="button"
+                    onClick={() => setUseAnnotatedBoxes(true)}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 6,
+                      border: 'none',
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      background: useAnnotatedBoxes ? 'var(--brand-500)' : 'transparent',
+                      color: useAnnotatedBoxes ? '#fff' : 'var(--text-secondary)',
+                    }}
+                  >
+                    AI Detected
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUseAnnotatedBoxes(false)}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 6,
+                      border: 'none',
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      background: !useAnnotatedBoxes ? 'var(--brand-500)' : 'transparent',
+                      color: !useAnnotatedBoxes ? '#fff' : 'var(--text-secondary)',
+                    }}
+                  >
+                    Original Photo
+                  </button>
+                </div>
               </div>
               <img
-                src={`data:image/jpeg;base64,${yoloResult.result_image}`}
-                alt="Processed Result"
+                src={
+                  stampedSingleUrl ||
+                  (yoloResult.result_image ? `data:image/jpeg;base64,${yoloResult.result_image}` : previewUrl || '')
+                }
+                alt="Processed Geo-Stamped Result"
+                onClick={() =>
+                  setPreviewModalUrl(
+                    stampedSingleUrl ||
+                      (yoloResult.result_image ? `data:image/jpeg;base64,${yoloResult.result_image}` : previewUrl || null)
+                  )
+                }
                 style={{
                   width: '100%',
-                  maxHeight: 400,
+                  maxHeight: 460,
                   objectFit: 'contain',
                   borderRadius: 8,
                   border: '1px solid var(--border-subtle)',
+                  background: '#ffffff',
+                  cursor: 'pointer',
                 }}
               />
+              <div style={{ marginTop: 12, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={savingImage || stampingImage}
+                  onClick={() => triggerImageDownload('single', 'egg_scan_geotagged')}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    flex: 1,
+                    minWidth: 220,
+                    padding: '10px 16px',
+                    fontWeight: 700,
+                  }}
+                >
+                  <Download size={17} />
+                  <span>{savingImage ? 'Saving Image...' : 'Save Image (with Location, Date & Time)'}</span>
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -2287,6 +2920,8 @@ export default function EggCounterPage() {
               <thead>
                 <tr style={{ borderBottom: '2px solid var(--border-subtle)', color: 'var(--text-muted)' }}>
                   <th style={{ padding: '12px 14px' }}>Date & Timestamp</th>
+                  <th style={{ padding: '12px 14px' }}>Saved Image</th>
+                  <th style={{ padding: '12px 14px' }}>Location</th>
                   <th style={{ padding: '12px 14px' }}>Source / Mode</th>
                   <th style={{ padding: '12px 14px' }}>Trays</th>
                   <th style={{ padding: '12px 14px' }}>Expected Eggs</th>
@@ -2318,6 +2953,44 @@ export default function EggCounterPage() {
                           {formattedDate}
                         </div>
                       </td>
+                      <td style={{ padding: '10px 14px' }}>
+                        {session.saved_image_url ? (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewModalUrl(session.saved_image_url)}
+                            style={{
+                              padding: 0,
+                              border: '1px solid var(--border-subtle)',
+                              borderRadius: 6,
+                              overflow: 'hidden',
+                              background: '#fff',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                            }}
+                            title="View Saved Geo-Stamped Image"
+                          >
+                            <img
+                              src={session.saved_image_url}
+                              alt="Saved Egg Scan"
+                              style={{ width: 58, height: 46, objectFit: 'cover', display: 'block' }}
+                            />
+                          </button>
+                        ) : (
+                          <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>—</span>
+                        )}
+                      </td>
+                      <td style={{ padding: '12px 14px', maxWidth: 200 }}>
+                        {session.location_name ? (
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-primary)', lineHeight: 1.35 }}>
+                            <MapPin size={12} color="#ef4444" style={{ display: 'inline', marginRight: 4 }} />
+                            {session.location_name}
+                          </div>
+                        ) : (
+                          <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>—</span>
+                        )}
+                      </td>
                       <td style={{ padding: '12px 14px' }}>
                         <span style={{ fontSize: '0.78rem', fontWeight: 600, padding: '3px 8px', borderRadius: 6, background: 'rgba(37,99,235,0.1)', color: '#2563eb' }}>
                           {session.detection_mode === 'dual_ai' ? 'Dual View' : session.detection_mode === 'openai' ? 'OpenAI Vision' : session.detection_mode === 'live_scanner' ? 'Live Scanner' : 'YOLO'}
@@ -2343,7 +3016,40 @@ export default function EggCounterPage() {
                           </span>
                         )}
                       </td>
-                      <td style={{ padding: '12px 14px', textAlign: 'right' }}>
+                      <td style={{ padding: '12px 14px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        {session.saved_image_url && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setPreviewModalUrl(session.saved_image_url)}
+                              title="View Saved Image"
+                              style={{
+                                background: 'transparent',
+                                border: 'none',
+                                color: '#3b82f6',
+                                cursor: 'pointer',
+                                padding: 4,
+                                marginRight: 4,
+                              }}
+                            >
+                              <Eye size={16} />
+                            </button>
+                            <a
+                              href={session.saved_image_url}
+                              download={`egg_count_${session.id}.jpg`}
+                              title="Download Saved Geo-Stamped Image"
+                              style={{
+                                color: '#10b981',
+                                padding: 4,
+                                marginRight: 4,
+                                display: 'inline-flex',
+                                verticalAlign: 'middle',
+                              }}
+                            >
+                              <Download size={16} />
+                            </a>
+                          </>
+                        )}
                         <button
                           type="button"
                           onClick={() => deleteSessionRecord(session.id)}
@@ -2367,6 +3073,65 @@ export default function EggCounterPage() {
           </div>
         )}
       </div>
+
+      {/* ─── Stamped Image Lightbox Preview Modal ─── */}
+      {previewModalUrl && (
+        <div
+          onClick={() => setPreviewModalUrl(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 999999,
+            background: 'rgba(15, 23, 42, 0.86)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              maxWidth: 920,
+              width: '100%',
+              background: '#ffffff',
+              borderRadius: 12,
+              overflow: 'hidden',
+              boxShadow: '0 24px 60px rgba(0,0,0,0.45)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', borderBottom: '1px solid #e2e8f0' }}>
+              <span style={{ fontWeight: 700, fontSize: '0.9rem', color: '#0f172a' }}>
+                Geo-Tagged Egg Count Image
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <a
+                  href={previewModalUrl}
+                  download={`egg_count_geotagged_${Date.now()}.jpg`}
+                  className="btn btn-primary"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', fontSize: '0.8rem', textDecoration: 'none' }}
+                >
+                  <Download size={14} />
+                  <span>Save Image</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewModalUrl(null)}
+                  style={{ background: '#f1f5f9', border: 'none', borderRadius: 6, padding: 6, cursor: 'pointer', color: '#0f172a' }}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+            <img
+              src={previewModalUrl}
+              alt="Geo-Tagged Preview"
+              style={{ width: '100%', maxHeight: '82vh', objectFit: 'contain', display: 'block', background: '#fff' }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   )
 }

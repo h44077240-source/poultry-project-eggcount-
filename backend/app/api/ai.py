@@ -185,6 +185,9 @@ async def count_trays(
     file: UploadFile = File(None),
     confidence_threshold: float = Form(0.40),
     target: str = Form("trays"),
+    location_name: Optional[str] = Form(None),
+    latitude: Optional[float] = Form(None),
+    longitude: Optional[float] = Form(None),
     current_user: Optional[User] = Depends(get_current_user_optional)
 ):
     """Detect and count only egg trays in an uploaded image and perform active learning."""
@@ -261,7 +264,10 @@ async def count_trays(
                 source_type="YOLO_SCAN",
                 image_filename=getattr(actual_file, "filename", "scan.jpg") or "scan.jpg",
                 detection_mode="yolo",
-                confidence=confidence_threshold
+                confidence=confidence_threshold,
+                location_name=location_name,
+                latitude=latitude,
+                longitude=longitude,
             )
             if sess:
                 result["session_id"] = sess.id
@@ -392,6 +398,9 @@ def _resolve_content_type(upload: UploadFile) -> str:
 async def analyze_egg_image(
     image: UploadFile = File(..., description="Photo of eggs / egg trays (jpg, jpeg, png, webp)"),
     target: str = Form("trays"),
+    location_name: Optional[str] = Form(None),
+    latitude: Optional[float] = Form(None),
+    longitude: Optional[float] = Form(None),
     current_user: Optional[User] = Depends(get_current_user_optional),
 ):
     """
@@ -466,7 +475,25 @@ async def analyze_egg_image(
             else:
                 analysis["egg_count"] = expected_eggs
                 analysis["missing_egg_count"] = 0
-            
+
+        if analysis.get("tray_count", 0) > 0 or analysis.get("egg_count", 0) > 0 or target == "trays":
+            sess = record_egg_count_session(
+                tray_count=analysis.get("tray_count", 0),
+                egg_count=analysis.get("egg_count", 0),
+                expected_egg_count=analysis.get("expected_egg_count", 0),
+                missing_egg_count=analysis.get("missing_egg_count", 0),
+                source_type="IMAGE_UPLOAD",
+                image_filename=getattr(image, "filename", "photo.jpg") or "photo.jpg",
+                detection_mode="openai",
+                confidence=1.0 if analysis.get("confidence") == "high" else 0.8,
+                location_name=location_name,
+                latitude=latitude,
+                longitude=longitude,
+            )
+            if sess:
+                analysis["session_id"] = sess.id
+                analysis["created_at"] = sess.created_at.isoformat()
+
         return analysis
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
@@ -525,6 +552,9 @@ async def analyze_dual_egg_images(
     top_image: UploadFile = File(..., description="Top view photo of egg trays"),
     side_image: UploadFile = File(..., description="Side view photo of egg trays"),
     target: str = Form("trays"),
+    location_name: Optional[str] = Form(None),
+    latitude: Optional[float] = Form(None),
+    longitude: Optional[float] = Form(None),
     current_user: Optional[User] = Depends(get_current_user_optional),
 ):
     """
@@ -566,7 +596,10 @@ async def analyze_dual_egg_images(
             source_type="DUAL_VIEW",
             image_filename=f"{getattr(top_image, 'filename', 'top.jpg')}+{getattr(side_image, 'filename', 'side.jpg')}",
             detection_mode="dual_ai",
-            confidence=0.9
+            confidence=0.9,
+            location_name=location_name,
+            latitude=latitude,
+            longitude=longitude,
         )
         if sess:
             analysis["session_id"] = sess.id
@@ -588,7 +621,10 @@ async def analyze_dual_egg_images(
                 source_type="DUAL_VIEW",
                 image_filename=f"{getattr(top_image, 'filename', 'top.jpg')}+{getattr(side_image, 'filename', 'side.jpg')}",
                 detection_mode="dual_ai",
-                confidence=0.9
+                confidence=0.9,
+                location_name=location_name,
+                latitude=latitude,
+                longitude=longitude,
             )
             if sess:
                 analysis["session_id"] = sess.id
@@ -898,6 +934,10 @@ def record_egg_count_session(
     image_filename: str = None,
     detection_mode: str = "yolo",
     confidence: float = 0.85,
+    location_name: str = None,
+    latitude: float = None,
+    longitude: float = None,
+    saved_image_url: str = None,
     notes: str = None
 ) -> Optional[EggCountSession]:
     """Helper to persist an egg detection session."""
@@ -916,6 +956,10 @@ def record_egg_count_session(
                 missing_egg_count=max(0, missing_egg_count or 0),
                 detection_mode=detection_mode,
                 confidence=float(confidence or 0.85),
+                location_name=location_name,
+                latitude=latitude,
+                longitude=longitude,
+                saved_image_url=saved_image_url,
                 notes=notes
             )
             db.add(sess)
@@ -943,12 +987,64 @@ def create_egg_count_session(payload: EggCountSessionCreate, db: Session = Depen
         missing_egg_count=payload.missing_egg_count,
         detection_mode=payload.detection_mode,
         confidence=payload.confidence,
+        location_name=payload.location_name,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
+        saved_image_url=payload.saved_image_url,
         notes=payload.notes
     )
     db.add(sess)
     db.commit()
     db.refresh(sess)
     return sess
+
+
+@router.post("/egg-sessions/{session_id}/stamped-image")
+async def upload_stamped_egg_session_image(
+    session_id: str,
+    file: UploadFile = File(...),
+    location_name: Optional[str] = Form(None),
+    latitude: Optional[float] = Form(None),
+    longitude: Optional[float] = Form(None),
+    db: Session = Depends(get_db),
+):
+    """Save the stamped Geo-Tagged Egg Count image (with white location/date/time footer) to storage and link to session."""
+    from pathlib import Path
+    from app.config import settings
+
+    sess = db.query(EggCountSession).filter(EggCountSession.id == session_id).first()
+    if not sess:
+        raise HTTPException(status_code=404, detail="Session record not found")
+
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=400, detail="Empty image file")
+
+    save_dir = Path(settings.LOCAL_STORAGE_PATH) / "egg_counts"
+    save_dir.mkdir(parents=True, exist_ok=True)
+    safe_id = "".join(c for c in session_id if c.isalnum() or c in ("-", "_"))
+    out_name = f"egg_{safe_id}.jpg"
+    out_path = save_dir / out_name
+    out_path.write_bytes(raw)
+
+    sess.saved_image_url = f"/uploads/egg_counts/{out_name}"
+    if location_name:
+        sess.location_name = location_name[:500]
+    if latitude is not None:
+        sess.latitude = latitude
+    if longitude is not None:
+        sess.longitude = longitude
+    db.commit()
+    db.refresh(sess)
+
+    return {
+        "success": True,
+        "session_id": sess.id,
+        "saved_image_url": sess.saved_image_url,
+        "location_name": sess.location_name,
+        "latitude": sess.latitude,
+        "longitude": sess.longitude,
+    }
 
 
 @router.get("/egg-sessions", response_model=list[EggCountSessionResponse])

@@ -137,6 +137,8 @@ export const aiApi = {
   /** Egg Count Session History & Daily Logs */
   getEggSessions: (limit = 50) => api.get(`/api/ai/egg-sessions?limit=${limit}`),
   createEggSession: (data: any) => api.post('/api/ai/egg-sessions', data),
+  uploadEggStampedImage: (sessionId: string, formData: FormData) =>
+    api.post(`/api/ai/egg-sessions/${sessionId}/stamped-image`, formData),
   deleteEggSession: (id: string) => api.delete(`/api/ai/egg-sessions/${id}`),
   clearEggSessions: () => api.delete('/api/ai/egg-sessions'),
   getEggDailySummary: () => api.get('/api/ai/egg-sessions/daily-summary'),

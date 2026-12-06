@@ -444,6 +444,10 @@ class EggCountSessionCreate(BaseModel):
     missing_egg_count: int = 0
     detection_mode: str = "yolo"
     confidence: float = 0.0
+    location_name: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    saved_image_url: Optional[str] = None
     notes: Optional[str] = None
 
 
@@ -458,6 +462,10 @@ class EggCountSessionResponse(BaseModel):
     missing_egg_count: int = 0
     detection_mode: str = "yolo"
     confidence: float = 0.0
+    location_name: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    saved_image_url: Optional[str] = None
     notes: Optional[str] = None
 
     class Config:

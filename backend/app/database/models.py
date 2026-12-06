@@ -515,6 +515,10 @@ class EggCountSession(Base):
     missing_egg_count = Column(Integer, default=0) # deduction
     detection_mode = Column(String(50), default="yolo") # yolo, openai, dual_ai
     confidence = Column(Float, default=0.0)
+    location_name = Column(String(500), nullable=True)
+    latitude = Column(Float, nullable=True)
+    longitude = Column(Float, nullable=True)
+    saved_image_url = Column(String(500), nullable=True)
     notes = Column(Text, nullable=True)
 
 

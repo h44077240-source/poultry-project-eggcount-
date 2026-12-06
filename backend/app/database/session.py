@@ -63,6 +63,27 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 import time
 import sqlalchemy
 
+def _ensure_optional_columns(target_engine):
+    """Idempotently add newly introduced optional columns on existing databases."""
+    try:
+        inspector = sqlalchemy.inspect(target_engine)
+        if "egg_count_sessions" in inspector.get_table_names():
+            existing = {c["name"] for c in inspector.get_columns("egg_count_sessions")}
+            wanted = {
+                "location_name": "VARCHAR(500)",
+                "latitude": "DOUBLE PRECISION" if target_engine.dialect.name == "postgresql" else "FLOAT",
+                "longitude": "DOUBLE PRECISION" if target_engine.dialect.name == "postgresql" else "FLOAT",
+                "saved_image_url": "VARCHAR(500)",
+            }
+            with target_engine.begin() as conn:
+                for col_name, col_type in wanted.items():
+                    if col_name not in existing:
+                        conn.execute(sqlalchemy.text(f"ALTER TABLE egg_count_sessions ADD COLUMN {col_name} {col_type}"))
+                        print(f"[MIGRATE] Added column egg_count_sessions.{col_name}")
+    except Exception as mig_err:
+        print(f"[WARNING] Optional column migration check note: {mig_err}")
+
+
 def create_tables():
     """Create all tables (use Alembic for production migrations)."""
     global engine, SessionLocal
@@ -70,6 +91,7 @@ def create_tables():
     for i in range(retries):
         try:
             Base.metadata.create_all(bind=engine)
+            _ensure_optional_columns(engine)
             print("[OK] Database tables created successfully.")
             break
         except Exception as e:
@@ -84,6 +106,7 @@ def create_tables():
                     engine = create_engine(fallback_url, connect_args={"check_same_thread": False, "timeout": 30.0})
                     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
                     Base.metadata.create_all(bind=engine)
+                    _ensure_optional_columns(engine)
                     print("[OK] Local SQLite fallback database initialized.")
                 except Exception as ex:
                     print(f"[ERROR] SQLite fallback error: {ex}")
