@@ -1,8 +1,0 @@
-{
-  "name": "poultry-project-eggcount",
-  "private": true,
-  "version": "1.0.0",
-  "scripts": {
-    "build": "echo 'Pre-built frontend ready in backend/static'"
-  }
-}
