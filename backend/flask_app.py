@@ -346,7 +346,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
 
     ai_imgsz = 352 if max(orig_w, orig_h) < 1280 else 416
 
-    def extract_combs(f_img, conf_thresh=0.045, imgsz=None):
+    def extract_combs(f_img, conf_thresh=0.045, imgsz=None, allow_rescue_fallback=False):
         if imgsz is None:
             imgsz = ai_imgsz
         from app.ai.comb_detector import extract_combs as shared_extract_combs
@@ -357,6 +357,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
             imgsz=imgsz,
             target_w=OUT_W,
             target_h=OUT_H,
+            allow_rescue_fallback=allow_rescue_fallback,
         )
 
     # Frame 0: Immediate comb seeding with ultra-fast ONNX model (< 200ms) on all environments
@@ -468,6 +469,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
 
     current_total_count = max(0, next_id - 1)
     current_live_count = len(hens)
+    poultry_confirmed_in_video = len(hens) >= 1
 
     # Enable 1ms high-precision timer on Windows so video NEVER stutters or drops frames
     import ctypes
@@ -490,7 +492,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
 
     if is_live or is_recording_cache:
         def ai_worker_proc():
-            nonlocal ai_frame, ai_frame_idx, ai_results, ai_result_fidx, ai_busy, ai_running
+            nonlocal ai_frame, ai_frame_idx, ai_results, ai_result_fidx, ai_busy, ai_running, poultry_confirmed_in_video
             while ai_running and active_stream_session_id == my_session_id:
                 img_to_run = None
                 run_fidx = 0
@@ -504,7 +506,9 @@ def _sync_generate_frames(video_source, ref_settings=None):
                     time.sleep(0.004)
                     continue
                 try:
-                    fresh_dets = extract_combs(img_to_run, conf_thresh=0.045)
+                    fresh_dets = extract_combs(img_to_run, conf_thresh=0.045, allow_rescue_fallback=poultry_confirmed_in_video)
+                    if any(float(d.get("conf", 0.0)) != 0.55 for d in fresh_dets):
+                        poultry_confirmed_in_video = True
                     if is_recording_cache and video_cache is not None:
                         video_cache[str(run_fidx)] = [
                             {'box': list(d['box']), 'center': list(d['center']), 'conf': float(d['conf']), 'comb_px': int(d.get('comb_px', 0))}

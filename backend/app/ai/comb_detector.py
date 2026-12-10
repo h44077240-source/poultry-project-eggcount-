@@ -53,7 +53,7 @@ def check_comb_overlap(b1, b2, c1=None, c2=None):
 
     return False
 
-def extract_combs(f_img, model, conf_thresh=0.045, imgsz=480, target_w=None, target_h=None):
+def extract_combs(f_img, model, conf_thresh=0.045, imgsz=480, target_w=None, target_h=None, allow_rescue_fallback=False):
     """
     Universal comb detection function:
     - Works identically with ONNX Runtime InferenceSession and PyTorch Ultralytics YOLO.
@@ -115,41 +115,44 @@ def extract_combs(f_img, model, conf_thresh=0.045, imgsz=480, target_w=None, tar
                 raw_confs.append(c)
 
             if not raw_boxes:
-                return []
-            indices = cv2.dnn.NMSBoxes(raw_boxes, raw_confs, score_threshold=conf_thresh, nms_threshold=0.40)
-            idx_list = indices.flatten() if hasattr(indices, 'flatten') else indices
-            bx_list = [raw_boxes[i] for i in idx_list]
-            cf_list = [raw_confs[i] for i in idx_list]
+                if not allow_rescue_fallback:
+                    return []
+                bx_list, cf_list = [], []
+            else:
+                indices = cv2.dnn.NMSBoxes(raw_boxes, raw_confs, score_threshold=conf_thresh, nms_threshold=0.40)
+                idx_list = indices.flatten() if hasattr(indices, 'flatten') else indices
+                bx_list = [raw_boxes[i] for i in idx_list]
+                cf_list = [raw_confs[i] for i in idx_list]
         else:
             lab = cv2.cvtColor(f_img, cv2.COLOR_BGR2LAB)
             l_ch, a_ch, b_ch_lab = cv2.split(lab)
             enhanced_l = clahe.apply(l_ch)
             enhanced_bgr = cv2.cvtColor(cv2.merge([enhanced_l, a_ch, b_ch_lab]), cv2.COLOR_LAB2BGR)
             res = model.predict(enhanced_bgr, imgsz=imgsz, conf=conf_thresh, iou=0.40, verbose=False)[0]
-            if res.boxes is None or len(res.boxes) == 0:
-                return []
-            bx = res.boxes.xyxy.cpu().numpy()
-            cf = res.boxes.conf.cpu().numpy()
             bx_list = []
             cf_list = []
-            for b, c in zip(bx, cf):
-                bw = float(b[2] - b[0])
-                bh = float(b[3] - b[1])
-                if bw > in_w * 0.28 or bh > in_h * 0.30 or bw < 6 or bh < 6:
-                    continue
-                aspect = bw / max(1.0, float(bh))
-                if aspect < 0.20 or aspect > 3.8:
-                    continue
-                bx_list.append([float(b[0]), float(b[1]), bw, bh])
-                cf_list.append(float(c))
+            if res.boxes is not None and len(res.boxes) > 0:
+                bx = res.boxes.xyxy.cpu().numpy()
+                cf = res.boxes.conf.cpu().numpy()
+                for b, c in zip(bx, cf):
+                    bw = float(b[2] - b[0])
+                    bh = float(b[3] - b[1])
+                    if bw > in_w * 0.28 or bh > in_h * 0.30 or bw < 6 or bh < 6:
+                        continue
+                    aspect = bw / max(1.0, float(bh))
+                    if aspect < 0.20 or aspect > 3.8:
+                        continue
+                    bx_list.append([float(b[0]), float(b[1]), bw, bh])
+                    cf_list.append(float(c))
 
-        if not bx_list:
+        if not bx_list and not allow_rescue_fallback:
             return []
 
-        # Normalize biological HSV & redness analysis to max 720px width for fast, resolution-independent scoring
-        if in_w > 720:
-            work_w = 720
-            work_h = max(240, int(round(in_h * (720.0 / float(in_w)))))
+        # Normalize biological HSV & redness analysis to max 720px dimension (supports both landscape & portrait 9:16 videos)
+        if max(in_w, in_h) > 720:
+            s_max = 720.0 / float(max(in_w, in_h))
+            work_w = max(240, int(round(in_w * s_max)))
+            work_h = max(240, int(round(in_h * s_max)))
             work_img = cv2.resize(f_img, (work_w, work_h), interpolation=cv2.INTER_LINEAR)
         else:
             work_w, work_h = in_w, in_h
@@ -164,14 +167,16 @@ def extract_combs(f_img, model, conf_thresh=0.045, imgsz=480, target_w=None, tar
         h_ch, s_ch, v_ch = cv2.split(hsv)
         b_ch, g_ch, r_ch = cv2.split(work_img.astype(np.float32))
         redness = r_ch - np.maximum(g_ch, b_ch)
+        # Illumination gain boosts dim poultry sheds smoothly without changing bright/normal footage
+        illum_gain = min(1.55, max(1.0, 115.0 / max(45.0, float(np.mean(v_ch)))))
+        norm_redness = redness * illum_gain if illum_gain > 1.02 else redness
 
         # Strict Biological Hen Comb Red/Crimson Score:
         # Requires true red hue (in OpenCV HSV: <= 13 or >= 165), rich saturation (>= 36),
-        # adequate brightness (>= 30), and clear red excess (R - max(G, B) >= 18).
-        # Completely eliminates grey cage bars, concrete walls/floors, beige feathers, wooden benches, and feed troughs.
+        # adequate brightness (>= 24), and clear red excess (illum-normalized R - max(G, B) >= 18).
         comb_score = np.where(
-            ((h_ch <= 13) | (h_ch >= 165)) & (s_ch >= 36) & (v_ch >= 30) & (redness >= 18.0),
-            redness,
+            ((h_ch <= 13) | (h_ch >= 165)) & (s_ch >= 36) & (v_ch >= 24) & (norm_redness >= 18.0),
+            norm_redness,
             0.0,
         )
 
@@ -317,13 +322,11 @@ def extract_combs(f_img, model, conf_thresh=0.045, imgsz=480, target_w=None, tar
                 comb_only.append(d)
 
         # Hybrid Crimson Comb Rescue (Zero-Miss Supplement):
-        # Only runs inside verified poultry frames (when YOLO already confirmed >= 1 comb),
-        # so empty rooms, wooden benches, walls, and non-poultry objects stay at 0 detections.
-        # Rescues distant/angled/wire-occluded combs missed by YOLO while rejecting orange chicken feet/legs.
-        if len(comb_only) >= 1:
+        # Runs when YOLO confirmed poultry on this frame OR earlier in the verified poultry stream (`allow_rescue_fallback`).
+        if len(comb_only) >= 1 or allow_rescue_fallback:
             rescue_mask = (
-                (((h_ch <= 7) | (h_ch >= 164)) & (s_ch >= 40) & (v_ch >= 38) & (redness >= 24.0)) |
-                (((h_ch <= 11) | (h_ch >= 162)) & (s_ch >= 52) & (v_ch >= 42) & (redness >= 38.0))
+                (((h_ch <= 7) | (h_ch >= 164)) & (s_ch >= 40) & (v_ch >= 28) & (norm_redness >= 24.0)) |
+                (((h_ch <= 11) | (h_ch >= 162)) & (s_ch >= 52) & (v_ch >= 34) & (norm_redness >= 38.0))
             ).astype(np.uint8)
 
             bridged = cv2.dilate(rescue_mask, np.ones((3, 3), np.uint8), iterations=1)
@@ -340,10 +343,10 @@ def extract_combs(f_img, model, conf_thresh=0.045, imgsz=480, target_w=None, tar
                     continue
                 bw_o = float(r_stats[lbl, cv2.CC_STAT_WIDTH])
                 bh_o = float(r_stats[lbl, cv2.CC_STAT_HEIGHT])
-                if bw_o > work_w * 0.48 or bh_o > work_h * 0.50:
+                if bw_o > work_w * 0.50 or bh_o > work_h * 0.50:
                     continue
                 aspect = bw_o / max(1.0, bh_o)
-                if aspect < 0.25 or aspect > 5.5:
+                if aspect < 0.18 or aspect > 5.5:
                     continue
 
                 rx = int(r_stats[lbl, cv2.CC_STAT_LEFT])
@@ -355,18 +358,18 @@ def extract_combs(f_img, model, conf_thresh=0.045, imgsz=480, target_w=None, tar
                 if orig_px < min_rescue_px or orig_px > max_rescue_px:
                     continue
 
-                comp_red = redness[ry:ry + rh, rx:rx + rw][roi_fg]
+                comp_red = norm_redness[ry:ry + rh, rx:rx + rw][roi_fg]
                 max_red = float(np.max(comp_red))
                 p85_red = float(np.percentile(comp_red, 85))
                 if max_red < 38.0 or p85_red < 24.0:
                     continue
                 roi_b = b_ch[ry:ry + rh, rx:rx + rw][roi_fg]
                 roi_g = g_ch[ry:ry + rh, rx:rx + rw][roi_fg]
-                roi_r = r_ch[ry:ry + rh, rx:rx + rw][roi_fg]
+                roi_r = r_ch[ry:ry + rh, rx:rx + rw][roi_fg] * illum_gain
                 med_h_c = float(np.median(h_ch[ry:ry + rh, rx:rx + rw][roi_fg]))
                 med_r = float(np.median(roi_r))
-                med_rg = float(np.median(roi_r - roi_g))
-                med_rb = float(np.median(roi_r - roi_b))
+                med_rg = float(np.median(r_ch[ry:ry + rh, rx:rx + rw][roi_fg] - roi_g))
+                med_rb = float(np.median(r_ch[ry:ry + rh, rx:rx + rw][roi_fg] - roi_b))
                 mean_s = float(np.mean(s_ch[ry:ry + rh, rx:rx + rw][roi_fg]))
                 if med_r < 65.0 or mean_s < 42.0:
                     continue
