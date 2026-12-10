@@ -276,7 +276,7 @@ def extract_combs(f_img, model, conf_thresh=0.045, imgsz=480, target_w=None, tar
             except Exception:
                 continue
 
-        # Comb Deduplication: Merges overlapping proposals on the SAME comb while preserving distinct neighbor combs
+        # Comb Deduplication: Merges overlapping proposals & multi-lobe peaks on the SAME comb while preserving distinct neighbor hens
         candidates.sort(key=lambda d: d["conf"], reverse=True)
         dedup = []
         for d in candidates:
@@ -285,6 +285,16 @@ def extract_combs(f_img, model, conf_thresh=0.045, imgsz=480, target_w=None, tar
             for ex in dedup:
                 c2, b2 = ex["center"], ex["box"]
                 if check_comb_overlap(b1, b2, c1, c2):
+                    duplicate = True
+                    break
+                ex_px = max(ex.get("comb_px", 0), d.get("comb_px", 0))
+                if ex_px >= 2500:
+                    dx_lim, dy_lim = 75.0 * scale_factor, 65.0 * scale_factor
+                elif ex_px >= 900:
+                    dx_lim, dy_lim = 48.0 * scale_factor, 52.0 * scale_factor
+                else:
+                    dx_lim, dy_lim = 14.0 * scale_factor, 14.0 * scale_factor
+                if abs(c1[0] - c2[0]) < dx_lim and abs(c1[1] - c2[1]) < dy_lim:
                     duplicate = True
                     break
             if not duplicate:
