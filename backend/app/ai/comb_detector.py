@@ -53,7 +53,7 @@ def check_comb_overlap(b1, b2, c1=None, c2=None):
 
     return False
 
-def extract_combs(f_img, model, conf_thresh=0.10, imgsz=480, target_w=None, target_h=None):
+def extract_combs(f_img, model, conf_thresh=0.045, imgsz=480, target_w=None, target_h=None):
     """
     Universal comb detection function:
     - Works identically with ONNX Runtime InferenceSession and PyTorch Ultralytics YOLO.

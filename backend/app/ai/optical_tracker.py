@@ -50,8 +50,8 @@ class OpticalHenTracker:
             self.latest_video_time = video_time
             self.total_inference_count += 1
 
-            # High-precision comb extractor: conf_thresh=0.10 rejects room noise, benches, walls & skin
-            candidates = extract_combs(frame, self.model, conf_thresh=0.10, imgsz=480)
+            # High-precision comb extractor: conf_thresh=0.045 paired with strict biological crimson filter
+            candidates = extract_combs(frame, self.model, conf_thresh=0.045, imgsz=480)
 
             used_dets = set()
             used_hens = set()

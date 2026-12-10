@@ -340,7 +340,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
     NEW_HEN_MIN_DIST = 8.0  # Rejects duplicate boxes on the same hen comb while preserving adjacent hens
     MAX_LOST_MEMORY = 35  # Frame memory for lost hens before retirement
 
-    def extract_combs(f_img, conf_thresh=0.10, imgsz=480):
+    def extract_combs(f_img, conf_thresh=0.045, imgsz=480):
         from app.ai.comb_detector import extract_combs as shared_extract_combs
         return shared_extract_combs(
             f_img,
@@ -371,8 +371,8 @@ def _sync_generate_frames(video_source, ref_settings=None):
             import re
             clean_base = re.sub(r'[^a-zA-Z0-9_]', '_', f_base)
             possible_cache_names = [
-                f"{clean_base}_{f_size}_v3.json",
-                f"{clean_base}_v3.json",
+                f"{clean_base}_{f_size}_v4.json",
+                f"{clean_base}_v4.json",
             ]
             cache_dirs = [
                 os.path.join(os.path.dirname(__file__), "cache_tracks"),
@@ -397,7 +397,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
             if video_cache is None:
                 primary_cache_dir = os.path.join(os.path.dirname(__file__), "cache_tracks")
                 os.makedirs(primary_cache_dir, exist_ok=True)
-                cache_path = os.path.join(primary_cache_dir, f"{clean_base}_{f_size}_v3.json")
+                cache_path = os.path.join(primary_cache_dir, f"{clean_base}_{f_size}_v4.json")
                 video_cache = {}
                 is_recording_cache = True
         except Exception as e:
@@ -420,13 +420,13 @@ def _sync_generate_frames(video_source, ref_settings=None):
         if video_cache is not None and "0" in video_cache:
             init_dets = video_cache["0"]
         else:
-            init_dets = extract_combs(sample_frame, conf_thresh=0.10, imgsz=480)
+            init_dets = extract_combs(sample_frame, conf_thresh=0.045, imgsz=480)
             if is_recording_cache and video_cache is not None:
                 video_cache["0"] = [
                     {'box': list(d['box']), 'center': list(d['center']), 'conf': float(d['conf'])}
                     for d in init_dets
                 ]
-        init_in_zone = [d for d in init_dets if is_in_zone(d["center"][0], d["center"][1]) and d.get("conf", 0) >= 0.14]
+        init_in_zone = [d for d in init_dets if is_in_zone(d["center"][0], d["center"][1])]
         # Strict anti-duplicate & anti-nested filter for initial hen seeding
         dedup_init = []
         for d in init_in_zone:
@@ -488,7 +488,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
                     time.sleep(0.004)
                     continue
                 try:
-                    fresh_dets = extract_combs(img_to_run, conf_thresh=0.10, imgsz=480)
+                    fresh_dets = extract_combs(img_to_run, conf_thresh=0.045, imgsz=480)
                     if is_recording_cache and video_cache is not None:
                         video_cache[str(run_fidx)] = [
                             {'box': list(d['box']), 'center': list(d['center']), 'conf': float(d['conf']), 'comb_px': int(d.get('comb_px', 0))}
@@ -702,7 +702,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
 
                     # Match against tentative tracks
                     best_tid = None
-                    best_tdist = 36.0
+                    best_tdist = 48.0
                     for tid, tdata in tentative_hens.items():
                         tdist = math.hypot(dcx - tdata["center"][0], dcy - tdata["center"][1])
                         if tdist < best_tdist:
@@ -716,8 +716,8 @@ def _sync_generate_frames(video_source, ref_settings=None):
                         t["lost"] = 0
                         t["center"] = d["center"]
                         t["box"] = list(d["box"])
-                        # Require 3 consistent frame hits to confirm comb (eliminates transient false blips)
-                        if t["hits"] >= 3:
+                        # Confirm on 2 consistent hits for fast full recall while keeping strict crimson comb filter
+                        if t["hits"] >= 2:
                             # Re-attach original sequential ID if the same hen briefly dipped out of view & returned
                             reclaimed_hid = None
                             best_ret_dist = 75.0
@@ -757,17 +757,15 @@ def _sync_generate_frames(video_source, ref_settings=None):
                 for tid in list(tentative_hens.keys()):
                     if tid not in updated_tentative:
                         tentative_hens[tid]["lost"] += 1
-                        if tentative_hens[tid]["lost"] >= 3:
+                        if tentative_hens[tid]["lost"] >= 4:
                             del tentative_hens[tid]
 
-            # 3. Dispatch current crisp frame to non-blocking background AI worker (for Live Camera or uncached videos)
+            # 3. Dispatch current crisp frame whenever background AI worker is ready (zero video block)
             if is_live or is_recording_cache:
-                ai_interval = 4 if not is_live else (3 if os.environ.get("RENDER") == "true" else 2)
-                if f_idx % ai_interval == 0:
-                    with ai_lock:
-                        if ai_frame is None:
-                            ai_frame = frame.copy()
-                            ai_frame_idx = f_idx
+                with ai_lock:
+                    if ai_frame is None:
+                        ai_frame = frame.copy()
+                        ai_frame_idx = f_idx
 
             # 4. Clean retirement with short Re-ID memory (prevents duplicate IDs #34/#35/#36 when hen dips head briefly)
             for r_hid in list(retired_hens.keys()):
