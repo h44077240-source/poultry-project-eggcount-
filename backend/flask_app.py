@@ -525,7 +525,8 @@ def _sync_generate_frames(video_source, ref_settings=None):
 
     f_idx = 0
     step_no = 0
-    encode_param = [int(cv2.IMWRITE_JPEG_QUALITY), 50 if os.environ.get("RENDER") == "true" else 65]
+    skipped_renders = 0
+    encode_param = [int(cv2.IMWRITE_JPEG_QUALITY), 48 if os.environ.get("RENDER") == "true" else 58]
     prev_gray = cv2.cvtColor(disp0, cv2.COLOR_BGR2GRAY)
     start_wall = None
     cum_pan_x = 0.0
@@ -683,16 +684,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
 
             prev_gray = gray
 
-            # 2. Integrate fresh YOLO comb detections (micro-bounded 0.25s cap prevents 50-frame gaps after 3-4s turbo)
-            if is_recording_cache and ai_busy and (f_idx - last_ai_done_fidx) >= 12:
-                wait_start = time.time()
-                while (time.time() - wait_start) < 0.25 and active_stream_session_id == my_session_id:
-                    with ai_lock:
-                        if ai_results is not None or not ai_busy:
-                            break
-                    time.sleep(0.005)
-                if start_wall is not None:
-                    start_wall += (time.time() - wait_start)
+            # 2. Integrate fresh YOLO comb detections (non-blocking 1.0x real-time speed with pan-lag compensation)
 
             fresh = None
             lag_dx, lag_dy = 0.0, 0.0
@@ -939,6 +931,16 @@ def _sync_generate_frames(video_source, ref_settings=None):
 
             current_live_count = len(render_hens)
             current_total_count = max(0, next_id - 1)
+
+            # 1.00x Real-Time Wall-Clock Sync:
+            # Skip JPEG drawing/encoding/yielding for up to 2 catch-up frames if behind real-time,
+            # while ALWAYS keeping full Optical Flow + AI tracking updated every frame (zero accuracy change).
+            if not is_live:
+                target_wall = start_wall + (f_idx * frame_interval)
+                if (time.time() - target_wall) > frame_interval * 1.5 and skipped_renders < 2:
+                    skipped_renders += 1
+                    continue
+            skipped_renders = 0
 
             # ─── DRAW DETECTION ZONE (Visual boundary & exterior dimming only if cropped) ───
             if ZONE_X1 > 0 or ZONE_Y1 > 0 or ZONE_X2 < OUT_W or ZONE_Y2 < OUT_H:
