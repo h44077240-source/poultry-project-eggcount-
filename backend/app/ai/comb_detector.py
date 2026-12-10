@@ -179,8 +179,8 @@ def extract_combs(f_img, model, conf_thresh=0.10, imgsz=480, target_w=None, targ
                 comb_px = int(np.count_nonzero(crop_s > 0.0))
                 max_s = float(np.max(crop_s))
 
-                # Mandatory biological comb verification (NO bypass for concrete/wire/feathers regardless of AI conf)
-                if comb_px < 4 or max_s < 22.0:
+                # Mandatory biological comb verification (NO bypass for concrete/wire/feathers/feet regardless of AI conf)
+                if comb_px < 4 or max_s < 26.0:
                     continue
 
                 # Focus strictly on the brightest crimson comb core inside the YOLO proposal
@@ -208,6 +208,19 @@ def extract_combs(f_img, model, conf_thresh=0.10, imgsz=480, target_w=None, targ
                     c_ys, c_xs = np.where(labels == best_label)
                     if len(c_ys) >= 3:
                         ys, xs = c_ys, c_xs
+
+                # Reject yellow/orange chicken feet/legs & feed trough while keeping true red/crimson & sunlit combs:
+                # Orange/tan legs have Hue 8-14 with weak redness (< 36); real combs either have true crimson hue (<=7 or >=165)
+                # OR strong sunlight red prominence (max >= 38 and 90th-percentile >= 28).
+                crop_h = h_ch[orig_y1:orig_y2, orig_x1:orig_x2]
+                comp_h_vals = crop_h[ys, xs]
+                comp_s_vals = crop_s[ys, xs]
+                med_h = float(np.median(comp_h_vals))
+                comp_max_r = float(np.max(comp_s_vals))
+                comp_p90_r = float(np.percentile(comp_s_vals, 90))
+                is_crimson_hue = (med_h <= 7.0) or (med_h >= 165.0)
+                if not is_crimson_hue and (comp_max_r < 38.0 or comp_p90_r < 28.0):
+                    continue
 
                 bw_det = bw * scale_x_det
                 bh_det = bh * scale_y_det

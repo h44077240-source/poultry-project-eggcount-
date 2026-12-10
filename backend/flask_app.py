@@ -355,6 +355,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
     disp0 = cv2.resize(sample_frame, (OUT_W, OUT_H), interpolation=cv2.INTER_LINEAR)
     hens = {}
     tentative_hens = {}
+    retired_hens = {}
     next_id = 1
     next_tentative_id = 1
 
@@ -370,8 +371,8 @@ def _sync_generate_frames(video_source, ref_settings=None):
             import re
             clean_base = re.sub(r'[^a-zA-Z0-9_]', '_', f_base)
             possible_cache_names = [
-                f"{clean_base}_{f_size}_v2.json",
-                f"{clean_base}_v2.json",
+                f"{clean_base}_{f_size}_v3.json",
+                f"{clean_base}_v3.json",
             ]
             cache_dirs = [
                 os.path.join(os.path.dirname(__file__), "cache_tracks"),
@@ -396,7 +397,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
             if video_cache is None:
                 primary_cache_dir = os.path.join(os.path.dirname(__file__), "cache_tracks")
                 os.makedirs(primary_cache_dir, exist_ok=True)
-                cache_path = os.path.join(primary_cache_dir, f"{clean_base}_{f_size}_v2.json")
+                cache_path = os.path.join(primary_cache_dir, f"{clean_base}_{f_size}_v3.json")
                 video_cache = {}
                 is_recording_cache = True
         except Exception as e:
@@ -425,7 +426,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
                     {'box': list(d['box']), 'center': list(d['center']), 'conf': float(d['conf'])}
                     for d in init_dets
                 ]
-        init_in_zone = [d for d in init_dets if is_in_zone(d["center"][0], d["center"][1])]
+        init_in_zone = [d for d in init_dets if is_in_zone(d["center"][0], d["center"][1]) and d.get("conf", 0) >= 0.14]
         # Strict anti-duplicate & anti-nested filter for initial hen seeding
         dedup_init = []
         for d in init_in_zone:
@@ -464,31 +465,41 @@ def _sync_generate_frames(video_source, ref_settings=None):
         except Exception:
             pass
 
-    # Background AI worker for Live Camera only
+    # Background AI worker for BOTH Live Camera and Uncached Uploaded Videos (keeps playback 100% smooth 1x speed)
     ai_lock = threading.Lock()
     ai_frame = None
+    ai_frame_idx = 0
     ai_results = None
+    ai_result_fidx = 0
     ai_running = True
 
-    if is_live:
+    if is_live or is_recording_cache:
         def ai_worker_proc():
-            nonlocal ai_frame, ai_results, ai_running
+            nonlocal ai_frame, ai_frame_idx, ai_results, ai_result_fidx, ai_running
             while ai_running and active_stream_session_id == my_session_id:
                 img_to_run = None
+                run_fidx = 0
                 with ai_lock:
                     if ai_frame is not None:
                         img_to_run = ai_frame
+                        run_fidx = ai_frame_idx
                         ai_frame = None
                 if img_to_run is None:
-                    time.sleep(0.005)
+                    time.sleep(0.004)
                     continue
                 try:
-                    fresh_dets = extract_combs(img_to_run)
+                    fresh_dets = extract_combs(img_to_run, conf_thresh=0.10, imgsz=480)
+                    if is_recording_cache and video_cache is not None:
+                        video_cache[str(run_fidx)] = [
+                            {'box': list(d['box']), 'center': list(d['center']), 'conf': float(d['conf']), 'comb_px': int(d.get('comb_px', 0))}
+                            for d in fresh_dets
+                        ]
                     with ai_lock:
                         ai_results = fresh_dets
+                        ai_result_fidx = run_fidx
                 except Exception:
                     pass
-                time.sleep(0.04 if os.environ.get("RENDER") == "true" else 0.02)
+                time.sleep(0.02 if os.environ.get("RENDER") == "true" else 0.005)
 
         ai_worker_thread = threading.Thread(target=ai_worker_proc, daemon=True)
         ai_worker_thread.start()
@@ -590,19 +601,11 @@ def _sync_generate_frames(video_source, ref_settings=None):
 
             prev_gray = gray
 
-            # 2. Integrate fresh YOLO comb detections (deterministic cache or scheduled step)
+            # 2. Integrate fresh YOLO comb detections (deterministic cache or non-blocking background AI worker)
             fresh = None
-            if video_cache is not None and str(f_idx) in video_cache:
+            if not is_recording_cache and video_cache is not None and str(f_idx) in video_cache:
                 fresh = video_cache[str(f_idx)]
-            elif is_recording_cache:
-                if f_idx % 4 == 0:
-                    fresh_raw = extract_combs(frame, conf_thresh=0.10, imgsz=480)
-                    fresh = fresh_raw
-                    video_cache[str(f_idx)] = [
-                        {'box': list(d['box']), 'center': list(d['center']), 'conf': float(d['conf'])}
-                        for d in fresh_raw
-                    ]
-            elif is_live:
+            elif is_live or is_recording_cache:
                 with ai_lock:
                     if ai_results is not None:
                         fresh = ai_results
@@ -713,10 +716,24 @@ def _sync_generate_frames(video_source, ref_settings=None):
                         t["lost"] = 0
                         t["center"] = d["center"]
                         t["box"] = list(d["box"])
-                        # Require 2 consistent frame hits to promote to permanent counted hen (avoids missing brief passes)
-                        if t["hits"] >= 2:
-                            hid = next_id
-                            next_id += 1
+                        # Require 3 consistent frame hits to confirm comb (eliminates transient false blips)
+                        if t["hits"] >= 3:
+                            # Re-attach original sequential ID if the same hen briefly dipped out of view & returned
+                            reclaimed_hid = None
+                            best_ret_dist = 75.0
+                            for r_hid, r_info in list(retired_hens.items()):
+                                if r_hid in hens:
+                                    continue
+                                r_dist = math.hypot(d["center"][0] - r_info["center"][0], d["center"][1] - r_info["center"][1])
+                                if r_dist < best_ret_dist:
+                                    best_ret_dist = r_dist
+                                    reclaimed_hid = r_hid
+                            if reclaimed_hid is not None:
+                                hid = reclaimed_hid
+                                del retired_hens[reclaimed_hid]
+                            else:
+                                hid = next_id
+                                next_id += 1
                             hens[hid] = {
                                 "box": list(d["box"]),
                                 "center": d["center"],
@@ -743,15 +760,20 @@ def _sync_generate_frames(video_source, ref_settings=None):
                         if tentative_hens[tid]["lost"] >= 3:
                             del tentative_hens[tid]
 
-            # 3. Dispatch current crisp frame to AI worker (for Live Camera feed only)
-            if is_live:
-                ai_interval = 3 if os.environ.get("RENDER") == "true" else 2
+            # 3. Dispatch current crisp frame to non-blocking background AI worker (for Live Camera or uncached videos)
+            if is_live or is_recording_cache:
+                ai_interval = 4 if not is_live else (3 if os.environ.get("RENDER") == "true" else 2)
                 if f_idx % ai_interval == 0:
                     with ai_lock:
                         if ai_frame is None:
                             ai_frame = frame.copy()
+                            ai_frame_idx = f_idx
 
-            # 4. Clean retirement: When a hen exits the screen or has no comb, retire immediately!
+            # 4. Clean retirement with short Re-ID memory (prevents duplicate IDs #34/#35/#36 when hen dips head briefly)
+            for r_hid in list(retired_hens.keys()):
+                if (f_idx - retired_hens[r_hid]["retired_at"]) > 150:
+                    del retired_hens[r_hid]
+
             for hid in list(hens.keys()):
                 b = hens[hid]["box"]
                 cx, cy = hens[hid]["center"]
@@ -759,6 +781,8 @@ def _sync_generate_frames(video_source, ref_settings=None):
                                  b[2] < 4 or b[0] > OUT_W - 4 or b[3] < 4 or b[1] > OUT_H - 4)
                 lost_too_long = hens[hid]["lost"] > 30
                 if exited_screen or lost_too_long:
+                    if not exited_screen:
+                        retired_hens[hid] = {"center": (cx, cy), "retired_at": f_idx}
                     del hens[hid]
 
             # 5. Visible hens: ONLY render confirmed combs.
@@ -797,13 +821,14 @@ def _sync_generate_frames(video_source, ref_settings=None):
             current_live_count = len(render_hens)
             current_total_count = max(0, next_id - 1)
 
-            # ─── DRAW DETECTION ZONE (Visual boundary & exterior dimming) ───
-            zone_overlay = display.copy()
-            cv2.rectangle(zone_overlay, (0, 0), (OUT_W, ZONE_Y1), (0, 0, 0), -1)
-            cv2.rectangle(zone_overlay, (0, ZONE_Y2), (OUT_W, OUT_H), (0, 0, 0), -1)
-            cv2.rectangle(zone_overlay, (0, ZONE_Y1), (ZONE_X1, ZONE_Y2), (0, 0, 0), -1)
-            cv2.rectangle(zone_overlay, (ZONE_X2, ZONE_Y1), (OUT_W, ZONE_Y2), (0, 0, 0), -1)
-            cv2.addWeighted(zone_overlay, 0.25, display, 0.75, 0, display)
+            # ─── DRAW DETECTION ZONE (Visual boundary & exterior dimming only if cropped) ───
+            if ZONE_X1 > 0 or ZONE_Y1 > 0 or ZONE_X2 < OUT_W or ZONE_Y2 < OUT_H:
+                zone_overlay = display.copy()
+                cv2.rectangle(zone_overlay, (0, 0), (OUT_W, ZONE_Y1), (0, 0, 0), -1)
+                cv2.rectangle(zone_overlay, (0, ZONE_Y2), (OUT_W, OUT_H), (0, 0, 0), -1)
+                cv2.rectangle(zone_overlay, (0, ZONE_Y1), (ZONE_X1, ZONE_Y2), (0, 0, 0), -1)
+                cv2.rectangle(zone_overlay, (ZONE_X2, ZONE_Y1), (OUT_W, ZONE_Y2), (0, 0, 0), -1)
+                cv2.addWeighted(zone_overlay, 0.25, display, 0.75, 0, display)
 
             # Zone yellow border & label
             cv2.rectangle(display, (ZONE_X1, ZONE_Y1), (ZONE_X2, ZONE_Y2), (0, 240, 255), 2)
@@ -860,15 +885,18 @@ def _sync_generate_frames(video_source, ref_settings=None):
             frame_bytes = buffer.tobytes()
 
             if not is_live:
-                work_time = time.time() - t_frame_start
-                sleep_time = frame_interval - work_time
-                min_sleep = 0.002 if os.environ.get("RENDER") == "true" else 0.005
-                if sleep_time > min_sleep:
+                # Exact 1.0x wall-clock pacing so uploaded video ALWAYS runs at normal speed without slow-motion or stutter
+                now = time.time()
+                target_wall = start_wall + (f_idx * frame_interval)
+                sleep_time = target_wall - now
+                if sleep_time > 0.002:
                     time.sleep(sleep_time)
-                elif sleep_time > 0:
-                    time.sleep(sleep_time)
-                else:
-                    time.sleep(0.001)
+                elif now - target_wall > frame_interval * 1.5:
+                    # Drop at most 2 intermediate frames if CPU fell behind to stay locked at 1.0x real-time speed
+                    skips = min(2, int((now - target_wall) / frame_interval))
+                    for _ in range(skips):
+                        if cap.grab():
+                            f_idx += 1
             else:
                 time.sleep(0.002)
 
