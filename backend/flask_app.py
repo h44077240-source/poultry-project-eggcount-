@@ -344,7 +344,11 @@ def _sync_generate_frames(video_source, ref_settings=None):
     NEW_HEN_MIN_DIST = 8.0  # Rejects duplicate boxes on the same hen comb while preserving adjacent hens
     MAX_LOST_MEMORY = 35  # Frame memory for lost hens before retirement
 
-    def extract_combs(f_img, conf_thresh=0.045, imgsz=480):
+    ai_imgsz = 352 if max(orig_w, orig_h) < 1280 else 416
+
+    def extract_combs(f_img, conf_thresh=0.045, imgsz=None):
+        if imgsz is None:
+            imgsz = ai_imgsz
         from app.ai.comb_detector import extract_combs as shared_extract_combs
         return shared_extract_combs(
             f_img,
@@ -377,9 +381,9 @@ def _sync_generate_frames(video_source, ref_settings=None):
             # Strip per-upload timestamp prefix so re-uploading the same video ALWAYS reuses deterministic cache
             canonical_base = re.sub(r'^upload_\d+_', '', clean_base)
             possible_cache_names = [
-                f"{canonical_base}_{f_size}_v7.json",
-                f"{clean_base}_{f_size}_v7.json",
-                f"{canonical_base}_v7.json",
+                f"{canonical_base}_{f_size}_v10.json",
+                f"{clean_base}_{f_size}_v10.json",
+                f"{canonical_base}_v10.json",
             ]
             cache_dirs = [
                 os.path.join(os.path.dirname(__file__), "cache_tracks"),
@@ -404,7 +408,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
             if video_cache is None:
                 primary_cache_dir = os.path.join(os.path.dirname(__file__), "cache_tracks")
                 os.makedirs(primary_cache_dir, exist_ok=True)
-                cache_path = os.path.join(primary_cache_dir, f"{canonical_base}_{f_size}_v7.json")
+                cache_path = os.path.join(primary_cache_dir, f"{canonical_base}_{f_size}_v10.json")
                 video_cache = {}
                 is_recording_cache = True
         except Exception as e:
@@ -427,7 +431,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
         if video_cache is not None and "0" in video_cache:
             init_dets = video_cache["0"]
         else:
-            init_dets = extract_combs(sample_frame, conf_thresh=0.045, imgsz=480)
+            init_dets = extract_combs(sample_frame, conf_thresh=0.045)
             if is_recording_cache and video_cache is not None:
                 video_cache["0"] = [
                     {'box': list(d['box']), 'center': list(d['center']), 'conf': float(d['conf'])}
@@ -500,7 +504,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
                     time.sleep(0.004)
                     continue
                 try:
-                    fresh_dets = extract_combs(img_to_run, conf_thresh=0.045, imgsz=480)
+                    fresh_dets = extract_combs(img_to_run, conf_thresh=0.045)
                     if is_recording_cache and video_cache is not None:
                         video_cache[str(run_fidx)] = [
                             {'box': list(d['box']), 'center': list(d['center']), 'conf': float(d['conf']), 'comb_px': int(d.get('comb_px', 0))}
@@ -672,9 +676,24 @@ def _sync_generate_frames(video_source, ref_settings=None):
                         (tentative_hens[tid]["box"][1] + tentative_hens[tid]["box"][3]) / 2.0
                     )
 
+                if abs(cam_dx) > 0.1 or abs(cam_dy) > 0.1:
+                    for r_info in retired_hens.values():
+                        rcx, rcy = r_info["center"]
+                        r_info["center"] = (rcx + cam_dx, rcy + cam_dy)
+
             prev_gray = gray
 
-            # 2. Integrate fresh YOLO comb detections (non-blocking 1.0x speed with pan-lag compensation)
+            # 2. Integrate fresh YOLO comb detections (micro-bounded 0.25s cap prevents 50-frame gaps after 3-4s turbo)
+            if is_recording_cache and ai_busy and (f_idx - last_ai_done_fidx) >= 12:
+                wait_start = time.time()
+                while (time.time() - wait_start) < 0.25 and active_stream_session_id == my_session_id:
+                    with ai_lock:
+                        if ai_results is not None or not ai_busy:
+                            break
+                    time.sleep(0.005)
+                if start_wall is not None:
+                    start_wall += (time.time() - wait_start)
+
             fresh = None
             lag_dx, lag_dy = 0.0, 0.0
             if not is_recording_cache and video_cache is not None and str(f_idx) in video_cache:
@@ -790,11 +809,14 @@ def _sync_generate_frames(video_source, ref_settings=None):
                     if is_body:
                         continue
 
-                    # Clear high-conf or solid crimson biological combs promote immediately so panning hens never go undetected
-                    is_strong_comb = (float(d.get("conf", 0.0)) >= 0.35) or (int(d.get("comb_px", 0)) >= 60)
+                    # Only high-conf YOLO detections or large crimson rescue combs promote immediately;
+                    # weak low-conf YOLO proposals require hits >= 2 so 1-frame glints never create stray IDs.
+                    det_conf = float(d.get("conf", 0.0))
+                    det_px = int(d.get("comb_px", 0))
+                    is_strong_comb = (det_conf != 0.55 and det_conf >= 0.40) or (det_conf == 0.55 and det_px >= 600)
                     if is_strong_comb:
                         reclaimed_hid = None
-                        best_ret_dist = 75.0
+                        best_ret_dist = 85.0
                         for r_hid, r_info in list(retired_hens.items()):
                             if r_hid in hens:
                                 continue
@@ -901,11 +923,10 @@ def _sync_generate_frames(video_source, ref_settings=None):
                         retired_hens[hid] = {"center": (cx, cy), "retired_at": f_idx}
                     del hens[hid]
 
-            # 5. Visible hens: ONLY render confirmed combs.
-            # Keep rendering confirmed hens (hits >= 2) smoothly across brief panning/motion (lost <= 7).
+            # 5. Visible hens: ONLY render confirmed combs (lost <= 3 prevents stale ghost boxes on wires/bars)
             candidate_hens = [
                 hid for hid, h in hens.items()
-                if (h["lost"] <= 2 or (h.get("hits", 0) >= 2 and h["lost"] <= 7)) and
+                if (h["lost"] <= 2 or (h.get("hits", 0) >= 2 and h["lost"] <= 3)) and
                    (4 <= h["center"][0] <= OUT_W - 4 and 4 <= h["center"][1] <= OUT_H - 4)
             ]
             # Spatial deduplication (keep distinct upper & lower cage hens)

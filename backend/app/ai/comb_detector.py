@@ -238,7 +238,7 @@ def extract_combs(f_img, model, conf_thresh=0.045, imgsz=480, target_w=None, tar
                 med_h = float(np.median(comp_h_vals))
                 comp_max_r = float(np.max(comp_s_vals))
                 comp_p90_r = float(np.percentile(comp_s_vals, 90))
-                is_crimson_hue = (med_h <= 7.0) or (med_h >= 165.0)
+                is_crimson_hue = (med_h <= (7.0 if conf >= 0.20 else 4.0)) or (med_h >= 164.0)
                 if not is_crimson_hue and (comp_max_r < 38.0 or comp_p90_r < 28.0):
                     continue
 
@@ -321,7 +321,7 @@ def extract_combs(f_img, model, conf_thresh=0.045, imgsz=480, target_w=None, tar
 
             img_scale_orig = max(work_w, work_h) / 640.0
             min_rescue_px = max(28, int(36 * (img_scale_orig ** 2)))
-            max_rescue_px = int(6500 * (img_scale_orig ** 2))
+            max_rescue_px = int(18000 * (img_scale_orig ** 2))
 
             rescue_candidates = []
             for lbl in range(1, r_num):
@@ -330,10 +330,10 @@ def extract_combs(f_img, model, conf_thresh=0.045, imgsz=480, target_w=None, tar
                     continue
                 bw_o = float(r_stats[lbl, cv2.CC_STAT_WIDTH])
                 bh_o = float(r_stats[lbl, cv2.CC_STAT_HEIGHT])
-                if bw_o > work_w * 0.22 or bh_o > work_h * 0.24:
+                if bw_o > work_w * 0.48 or bh_o > work_h * 0.50:
                     continue
                 aspect = bw_o / max(1.0, bh_o)
-                if aspect < 0.25 or aspect > 3.5:
+                if aspect < 0.25 or aspect > 5.5:
                     continue
 
                 rx = int(r_stats[lbl, cv2.CC_STAT_LEFT])
@@ -346,11 +346,25 @@ def extract_combs(f_img, model, conf_thresh=0.045, imgsz=480, target_w=None, tar
                     continue
 
                 comp_red = redness[ry:ry + rh, rx:rx + rw][roi_fg]
-                if float(np.max(comp_red)) < 38.0 or float(np.percentile(comp_red, 85)) < 24.0:
+                max_red = float(np.max(comp_red))
+                p85_red = float(np.percentile(comp_red, 85))
+                if max_red < 38.0 or p85_red < 24.0:
                     continue
-                med_r = float(np.median(r_ch[ry:ry + rh, rx:rx + rw][roi_fg]))
+                roi_b = b_ch[ry:ry + rh, rx:rx + rw][roi_fg]
+                roi_g = g_ch[ry:ry + rh, rx:rx + rw][roi_fg]
+                roi_r = r_ch[ry:ry + rh, rx:rx + rw][roi_fg]
+                med_h_c = float(np.median(h_ch[ry:ry + rh, rx:rx + rw][roi_fg]))
+                med_r = float(np.median(roi_r))
+                med_rg = float(np.median(roi_r - roi_g))
+                med_rb = float(np.median(roi_r - roi_b))
                 mean_s = float(np.mean(s_ch[ry:ry + rh, rx:rx + rw][roi_fg]))
                 if med_r < 65.0 or mean_s < 42.0:
+                    continue
+
+                # Dual Biological Signature Gate: rejects orange chicken feet/legs (medH=4..12, G>B), feed pellets & wire
+                is_true_crimson = (med_h_c >= 164.0) or (med_h_c <= 3.0 and max_red >= 44.0 and med_rg >= med_rb - 2.0)
+                is_sunlit_scarlet = (max_red >= 56.0) and (p85_red >= 38.0) and (med_r >= 135.0) and (mean_s >= 92.0)
+                if not (is_true_crimson or is_sunlit_scarlet):
                     continue
 
                 cx = float(r_centroids[lbl][0]) * scale_x_det
@@ -385,8 +399,9 @@ def extract_combs(f_img, model, conf_thresh=0.045, imgsz=480, target_w=None, tar
                             ex["comb_px"] = cand["comb_px"]
                         dup = True
                         break
-                    ex_px = ex.get("comb_px", 0)
-                    if ex_px >= 2500 and cand["comb_px"] < ex_px * 0.25:
+                    ex_px = max(ex.get("comb_px", 0), cand["comb_px"])
+                    min_px = min(ex.get("comb_px", 0), cand["comb_px"])
+                    if ex_px >= 2500 and min_px < ex_px * 0.25:
                         dx_lim, dy_lim = 64.0 * scale_factor, 66.0 * scale_factor
                     elif ex_px >= 900:
                         dx_lim, dy_lim = 48.0 * scale_factor, 52.0 * scale_factor
