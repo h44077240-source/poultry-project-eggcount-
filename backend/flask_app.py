@@ -340,178 +340,16 @@ def _sync_generate_frames(video_source, ref_settings=None):
     NEW_HEN_MIN_DIST = 8.0  # Rejects duplicate boxes on the same hen comb while preserving adjacent hens
     MAX_LOST_MEMORY = 35  # Frame memory for lost hens before retirement
 
-    def extract_combs(f_img, conf_thresh=0.035, imgsz=None):
-        if imgsz is None:
-            imgsz = 640
-        if active_model is None:
-            return []
-        try:
-            in_h, in_w = f_img.shape[:2]
-            scale_x_det = OUT_W / float(in_w)
-            scale_y_det = OUT_H / float(in_h)
-
-            raw_boxes = []
-            raw_confs = []
-
-            # CLAHE contrast enhancement for low quality, compressed or shadowy videos
-            lab = cv2.cvtColor(f_img, cv2.COLOR_BGR2LAB)
-            l_ch, a_ch, b_ch_lab = cv2.split(lab)
-            clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
-            enhanced_l = clahe.apply(l_ch)
-            enhanced_bgr = cv2.cvtColor(cv2.merge([enhanced_l, a_ch, b_ch_lab]), cv2.COLOR_LAB2BGR)
-            rgb_img = cv2.cvtColor(enhanced_bgr, cv2.COLOR_BGR2RGB)
-
-            # Check if active_model is an ONNX Runtime InferenceSession
-            if hasattr(active_model, 'run') and not hasattr(active_model, 'predict'):
-                ai_in = cv2.resize(rgb_img, (imgsz, imgsz)).astype(np.float32) / 255.0
-                ai_tensor = np.transpose(ai_in, (2, 0, 1))[np.newaxis, ...]
-                inp_name = active_model.get_inputs()[0].name
-                preds = active_model.run(None, {inp_name: ai_tensor})[0][0] # (5, N)
-                
-                scale_ai_x = in_w / float(imgsz)
-                scale_ai_y = in_h / float(imgsz)
-                for i in range(preds.shape[1]):
-                    c = float(preds[4, i])
-                    if c >= conf_thresh:
-                        cx_ai, cy_ai, w_ai, h_ai = preds[:4, i]
-                        cx_orig = float(cx_ai * scale_ai_x)
-                        cy_orig = float(cy_ai * scale_ai_y)
-                        w_orig = float(w_ai * scale_ai_x)
-                        h_orig = float(h_ai * scale_ai_y)
-                        raw_boxes.append([cx_orig - w_orig/2.0, cy_orig - h_orig/2.0, w_orig, h_orig])
-                        raw_confs.append(c)
-
-                if not raw_boxes:
-                    return []
-                # NMS threshold 0.40 so distinct neighboring combs are both preserved
-                indices = cv2.dnn.NMSBoxes(raw_boxes, raw_confs, score_threshold=conf_thresh, nms_threshold=0.40)
-                idx_list = indices.flatten() if hasattr(indices, 'flatten') else indices
-                bx_list = [raw_boxes[i] for i in idx_list]
-                cf_list = [raw_confs[i] for i in idx_list]
-            else:
-                res = active_model.predict(enhanced_bgr, imgsz=imgsz, conf=conf_thresh, iou=0.40, verbose=False)[0]
-                if res.boxes is None or len(res.boxes) == 0:
-                    return []
-                bx = res.boxes.xyxy.cpu().numpy()
-                cf = res.boxes.conf.cpu().numpy()
-                bx_list = [[b[0], b[1], b[2] - b[0], b[3] - b[1]] for b in bx]
-                cf_list = [float(c) for c in cf]
-
-            hsv = cv2.cvtColor(f_img, cv2.COLOR_BGR2HSV)
-            h_ch, s_ch, v_ch = cv2.split(hsv)
-            b_ch, g_ch, r_ch = cv2.split(f_img.astype(np.float32))
-
-            # Comb Red Mask: High-contrast red/crimson comb segmentation, rejecting white/cream hen feathers
-            comb_mask = (
-                (((h_ch >= 130) | (h_ch <= 38)) & (s_ch > 8) & (v_ch > 14) & ((r_ch - g_ch) > 4)) |
-                (((r_ch - np.maximum(g_ch, b_ch)) > 6) & (s_ch > 6) & (v_ch > 14)) |
-                ((r_ch > 48) & (r_ch > g_ch + 4) & (r_ch > b_ch + 4))
-            )
-
-            candidates = []
-            for b, conf in zip(bx_list, cf_list):
-                try:
-                    bx1, by1, bw, bh = float(b[0]), float(b[1]), float(b[2]), float(b[3])
-                    if bw < 5 or bh < 5:
-                        continue
-
-                    aspect = bw / float(bh)
-                    if aspect < 0.15 or aspect > 4.5:
-                        continue
-
-                    orig_x1 = max(0, min(in_w - 1, int(bx1)))
-                    orig_y1 = max(0, min(in_h - 1, int(by1)))
-                    orig_x2 = max(0, min(in_w - 1, int(bx1 + bw)))
-                    orig_y2 = max(0, min(in_h - 1, int(by1 + bh)))
-
-                    crop = comb_mask[orig_y1:orig_y2, orig_x1:orig_x2]
-                    comb_px = np.count_nonzero(crop)
-
-                    # Color verification: MUST contain genuine red comb pixels or high confidence AI detection. Rejects non-comb regions
-                    if comb_px < 2 and conf < 0.20:
-                        continue
-
-                    ys, xs = np.where(crop)
-                    bw_det = bw * scale_x_det
-                    bh_det = bh * scale_y_det
-
-                    if len(ys) >= 3 and len(xs) >= 3:
-                        sorted_ys = np.argsort(ys)
-                        top_n = max(1, min(len(ys), int(len(ys) * 0.45)))
-                        top_idx = sorted_ys[:top_n]
-
-                        comb_cx_orig = orig_x1 + float(np.median(xs[top_idx]))
-                        comb_cy_orig = orig_y1 + float(np.median(ys[top_idx]))
-
-                        cx = comb_cx_orig * scale_x_det
-                        cy = comb_cy_orig * scale_y_det
-
-                        comb_x_min = float(np.percentile(xs, 5))
-                        comb_x_max = float(np.percentile(xs, 95))
-                        comb_y_min = float(np.percentile(ys, 5))
-                        comb_y_max = float(np.percentile(ys, 95))
-
-                        comb_w_raw = (comb_x_max - comb_x_min) * scale_x_det
-                        comb_h_raw = (comb_y_max - comb_y_min) * scale_y_det
-
-                        w_final = max(14.0, min(max(comb_w_raw + 2.0, bw_det * 0.40), 28.0))
-                        h_final = max(13.0, min(max(comb_h_raw + 2.0, bh_det * 0.38), 26.0))
-                    else:
-                        # Robust fallback to AI box center & upper head crest (ensures detection ALWAYS works)
-                        cx = (bx1 + bw * 0.5) * scale_x_det
-                        cy = (by1 + bh * 0.32) * scale_y_det
-                        w_final = max(14.0, min(bw_det * 0.42, 28.0))
-                        h_final = max(13.0, min(bh_det * 0.38, 26.0))
-
-                    hw, hh = w_final / 2.0, h_final / 2.0
-
-                    if cy <= 2 or cy >= OUT_H - 2 or cx <= 2 or cx >= OUT_W - 2:
-                        continue
-
-                    candidates.append({
-                        "box": [cx - hw, cy - hh, cx + hw, cy + hh],
-                        "center": (cx, cy),
-                        "conf": conf
-                    })
-                except Exception:
-                    continue
-
-            # Comb Deduplication: Merges overlapping & nested proposals on the SAME comb while preserving distinct neighbor combs
-            candidates.sort(key=lambda d: d["conf"], reverse=True)
-            dedup = []
-            for d in candidates:
-                c1 = d["center"]
-                b1 = d["box"]
-                duplicate = False
-                for ex in dedup:
-                    c2 = ex["center"]
-                    b2 = ex["box"]
-                    if check_comb_overlap(b1, b2, c1, c2):
-                        duplicate = True
-                        break
-                if not duplicate:
-                    dedup.append(d)
-
-            # Anti-Body Filter: Suppress false proposals directly on body feathers of the same chicken.
-            # Only suppress if there are zero or negligible comb pixels (< 2) and tightly coupled vertically (dy <= 16px).
-            # Lower tier hens in multi-tier cages are located vertically below (dy > 16px) and have distinct comb pixels (comb_px >= 2).
-            dedup.sort(key=lambda d: d["center"][1])
-            comb_only = []
-            for d in dedup:
-                cx, cy = d["center"]
-                is_body = False
-                for top in comb_only:
-                    tcx, tcy = top["center"]
-                    dx = abs(cx - tcx)
-                    dy = cy - tcy
-                    if dx <= 12.0 and 6.0 <= dy <= 16.0 and d.get("comb_px", 0) < 2:
-                        is_body = True
-                        break
-                if not is_body:
-                    comb_only.append(d)
-            return comb_only
-        except Exception:
-            return []
+    def extract_combs(f_img, conf_thresh=0.10, imgsz=480):
+        from app.ai.comb_detector import extract_combs as shared_extract_combs
+        return shared_extract_combs(
+            f_img,
+            active_model,
+            conf_thresh=conf_thresh,
+            imgsz=imgsz,
+            target_w=OUT_W,
+            target_h=OUT_H,
+        )
 
     # Frame 0: Immediate comb seeding with ultra-fast ONNX model (< 200ms) on all environments
     disp0 = cv2.resize(sample_frame, (OUT_W, OUT_H), interpolation=cv2.INTER_LINEAR)
@@ -532,11 +370,8 @@ def _sync_generate_frames(video_source, ref_settings=None):
             import re
             clean_base = re.sub(r'[^a-zA-Z0-9_]', '_', f_base)
             possible_cache_names = [
-                f"{clean_base}_{f_size}.json",
-                f"{clean_base}.json",
-                f"{os.path.basename(actual_source)}.json",
-                f"{clean_base}_MP4.json",
-                f"{clean_base}_MP4_51341971.json"
+                f"{clean_base}_{f_size}_v2.json",
+                f"{clean_base}_v2.json",
             ]
             cache_dirs = [
                 os.path.join(os.path.dirname(__file__), "cache_tracks"),
@@ -561,7 +396,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
             if video_cache is None:
                 primary_cache_dir = os.path.join(os.path.dirname(__file__), "cache_tracks")
                 os.makedirs(primary_cache_dir, exist_ok=True)
-                cache_path = os.path.join(primary_cache_dir, f"{clean_base}_{f_size}.json")
+                cache_path = os.path.join(primary_cache_dir, f"{clean_base}_{f_size}_v2.json")
                 video_cache = {}
                 is_recording_cache = True
         except Exception as e:
@@ -584,7 +419,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
         if video_cache is not None and "0" in video_cache:
             init_dets = video_cache["0"]
         else:
-            init_dets = extract_combs(sample_frame, conf_thresh=0.035, imgsz=480)
+            init_dets = extract_combs(sample_frame, conf_thresh=0.10, imgsz=480)
             if is_recording_cache and video_cache is not None:
                 video_cache["0"] = [
                     {'box': list(d['box']), 'center': list(d['center']), 'conf': float(d['conf'])}
@@ -761,7 +596,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
                 fresh = video_cache[str(f_idx)]
             elif is_recording_cache:
                 if f_idx % 4 == 0:
-                    fresh_raw = extract_combs(frame, conf_thresh=0.035, imgsz=480)
+                    fresh_raw = extract_combs(frame, conf_thresh=0.10, imgsz=480)
                     fresh = fresh_raw
                     video_cache[str(f_idx)] = [
                         {'box': list(d['box']), 'center': list(d['center']), 'conf': float(d['conf'])}

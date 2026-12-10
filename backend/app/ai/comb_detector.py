@@ -143,13 +143,16 @@ def extract_combs(f_img, model, conf_thresh=0.10, imgsz=480, target_w=None, targ
         hsv = cv2.cvtColor(f_img, cv2.COLOR_BGR2HSV)
         h_ch, s_ch, v_ch = cv2.split(hsv)
         b_ch, g_ch, r_ch = cv2.split(f_img.astype(np.float32))
+        redness = r_ch - np.maximum(g_ch, b_ch)
 
-        # Genuine Biological Hen Comb Red/Crimson Mask:
-        # Requires true red hue (in OpenCV HSV: <= 15 or >= 165), distinct saturation (>= 26), and clear red prominence over green and blue.
-        # Completely suppresses brown wooden benches, beige walls, yellow light, and skin tones.
-        comb_mask = (
-            (((h_ch <= 15) | (h_ch >= 165)) & (s_ch >= 26) & (v_ch >= 28) & ((r_ch - g_ch) > 12) & ((r_ch - b_ch) > 10)) |
-            (((r_ch - np.maximum(g_ch, b_ch)) > 18) & (s_ch >= 24) & (v_ch >= 32))
+        # Strict Biological Hen Comb Red/Crimson Score:
+        # Requires true red hue (in OpenCV HSV: <= 13 or >= 165), rich saturation (>= 36),
+        # adequate brightness (>= 30), and clear red excess (R - max(G, B) >= 18).
+        # Completely eliminates grey cage bars, concrete walls/floors, beige feathers, wooden benches, and feed troughs.
+        comb_score = np.where(
+            ((h_ch <= 13) | (h_ch >= 165)) & (s_ch >= 36) & (v_ch >= 30) & (redness >= 18.0),
+            redness,
+            0.0,
         )
 
         candidates = []
@@ -167,50 +170,64 @@ def extract_combs(f_img, model, conf_thresh=0.10, imgsz=480, target_w=None, targ
 
                 orig_x1 = max(0, min(in_w - 1, int(bx1)))
                 orig_y1 = max(0, min(in_h - 1, int(by1)))
-                orig_x2 = max(0, min(in_w - 1, int(bx1 + bw)))
-                orig_y2 = max(0, min(in_h - 1, int(by1 + bh)))
-
-                crop = comb_mask[orig_y1:orig_y2, orig_x1:orig_x2]
-                comb_px = np.count_nonzero(crop)
-
-                # Color & Confidence verification:
-                # MUST contain genuine red comb pixels OR exceptionally high AI confidence (>= 0.32).
-                if comb_px < 3 and conf < 0.32:
+                orig_x2 = max(0, min(in_w, int(bx1 + bw)))
+                orig_y2 = max(0, min(in_h, int(by1 + bh)))
+                if orig_x2 <= orig_x1 or orig_y2 <= orig_y1:
                     continue
 
-                ys, xs = np.where(crop)
+                crop_s = comb_score[orig_y1:orig_y2, orig_x1:orig_x2]
+                comb_px = int(np.count_nonzero(crop_s > 0.0))
+                max_s = float(np.max(crop_s))
+
+                # Mandatory biological comb verification (NO bypass for concrete/wire/feathers regardless of AI conf)
+                if comb_px < 4 or max_s < 22.0:
+                    continue
+
+                # Focus strictly on the brightest crimson comb core inside the YOLO proposal
+                core_thresh = max(20.0, max_s * 0.60)
+                core_mask = (crop_s >= core_thresh).astype(np.uint8)
+                ys, xs = np.where(core_mask > 0)
+                if len(ys) < 3:
+                    ys, xs = np.where(crop_s > 0.0)
+                if len(ys) < 3:
+                    continue
+
+                # Pick dominant connected red comb component so wide multi-hen boxes snap cleanly onto a real comb
+                num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(core_mask, connectivity=8)
+                if num_labels > 1:
+                    best_label = 1
+                    best_score = -1.0
+                    for lbl in range(1, num_labels):
+                        area = float(stats[lbl, cv2.CC_STAT_AREA])
+                        comp_mask = (labels == lbl)
+                        mean_r = float(np.mean(crop_s[comp_mask]))
+                        score = area * mean_r
+                        if score > best_score:
+                            best_score = score
+                            best_label = lbl
+                    c_ys, c_xs = np.where(labels == best_label)
+                    if len(c_ys) >= 3:
+                        ys, xs = c_ys, c_xs
+
                 bw_det = bw * scale_x_det
                 bh_det = bh * scale_y_det
 
-                if len(ys) >= 3 and len(xs) >= 3:
-                    sorted_ys = np.argsort(ys)
-                    top_n = max(1, min(len(ys), int(len(ys) * 0.45)))
-                    top_idx = sorted_ys[:top_n]
+                comb_cx_orig = orig_x1 + float(np.median(xs))
+                comb_cy_orig = orig_y1 + float(np.median(ys))
 
-                    comb_cx_orig = orig_x1 + float(np.median(xs[top_idx]))
-                    comb_cy_orig = orig_y1 + float(np.median(ys[top_idx]))
+                cx = comb_cx_orig * scale_x_det
+                cy = comb_cy_orig * scale_y_det
 
-                    cx = comb_cx_orig * scale_x_det
-                    cy = comb_cy_orig * scale_y_det
+                comb_x_min = float(np.percentile(xs, 5))
+                comb_x_max = float(np.percentile(xs, 95))
+                comb_y_min = float(np.percentile(ys, 5))
+                comb_y_max = float(np.percentile(ys, 95))
 
-                    comb_x_min = float(np.percentile(xs, 5))
-                    comb_x_max = float(np.percentile(xs, 95))
-                    comb_y_min = float(np.percentile(ys, 5))
-                    comb_y_max = float(np.percentile(ys, 95))
+                comb_w_raw = (comb_x_max - comb_x_min) * scale_x_det
+                comb_h_raw = (comb_y_max - comb_y_min) * scale_y_det
 
-                    comb_w_raw = (comb_x_max - comb_x_min) * scale_x_det
-                    comb_h_raw = (comb_y_max - comb_y_min) * scale_y_det
-
-                    w_final = max(14.0 * scale_factor, min(max(comb_w_raw + 2.0, bw_det * 0.40), 28.0 * scale_factor))
-                    h_final = max(13.0 * scale_factor, min(max(comb_h_raw + 2.0, bh_det * 0.38), 26.0 * scale_factor))
-                else:
-                    # Fallback only if model has high confidence or genuine comb pixels exist
-                    if conf < 0.22 and comb_px < 2:
-                        continue
-                    cx = (bx1 + bw * 0.5) * scale_x_det
-                    cy = (by1 + bh * 0.32) * scale_y_det
-                    w_final = max(14.0 * scale_factor, min(bw_det * 0.42, 28.0 * scale_factor))
-                    h_final = max(13.0 * scale_factor, min(bh_det * 0.38, 26.0 * scale_factor))
+                w_final = max(14.0 * scale_factor, min(max(comb_w_raw + 4.0, min(bw_det, 50.0 * scale_factor) * 0.42), 28.0 * scale_factor))
+                h_final = max(13.0 * scale_factor, min(max(comb_h_raw + 4.0, min(bh_det, 50.0 * scale_factor) * 0.38), 26.0 * scale_factor))
 
                 hw, hh = w_final / 2.0, h_final / 2.0
 
@@ -220,7 +237,8 @@ def extract_combs(f_img, model, conf_thresh=0.10, imgsz=480, target_w=None, targ
                 candidates.append({
                     "box": [cx - hw, cy - hh, cx + hw, cy + hh],
                     "center": (cx, cy),
-                    "conf": float(conf)
+                    "conf": float(conf),
+                    "comb_px": comb_px,
                 })
             except Exception:
                 continue
