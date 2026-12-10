@@ -86,38 +86,8 @@ def classify_view_perspective(model: YOLO, img: np.ndarray) -> Tuple[str, float,
 
 
 def count_column_trays(col_boxes: np.ndarray) -> int:
-    """Filters out overlapping boxes and skipped double-gaps, then uses mean pitch."""
-    if len(col_boxes) <= 1:
-        return len(col_boxes)
-
-    # 1. Standardize box centers from their flat bottom edge minus half normal tray height
-    box_heights = col_boxes[:, 3] - col_boxes[:, 1]
-    normal_height = np.median(box_heights)
-    adj_y_centers = np.sort(col_boxes[:, 3] - (normal_height / 2))
-
-    # 2. Remove overlapping duplicate boxes on the same tray
-    gaps = np.diff(adj_y_centers)
-    valid_gaps = gaps[gaps > (normal_height * 0.40)]
-
-    if len(valid_gaps) == 0:
-        return 1
-
-    # 3. Remove wide double-gaps (caused by skipped middle trays) before taking the mean
-    med_gap = np.median(valid_gaps)
-    single_tray_gaps = valid_gaps[valid_gaps < (med_gap * 1.6)]
-    if len(single_tray_gaps) == 0:
-        single_tray_gaps = valid_gaps
-
-    # 4. Mean of true single-tray gaps handles perspective shrinkage without under/overcounting
-    tray_pitch = float(np.mean(single_tray_gaps))
-    total_span = float(adj_y_centers[-1] - adj_y_centers[0])
-
-    if tray_pitch <= 0:
-        return len(col_boxes)
-
-    pitch_based_count = int(round(total_span / tray_pitch)) + 1
-    # Never return fewer trays than the number of distinct valid gap positions + 1
-    return max(pitch_based_count, len(valid_gaps) + 1, len(col_boxes))
+    """Returns the exact count of validated detected tray boxes in a vertical column (no pitch estimation)."""
+    return int(len(col_boxes))
 
 
 def group_columns(side_boxes: np.ndarray) -> List[np.ndarray]:
@@ -298,31 +268,8 @@ def filter_and_validate_side_boxes(boxes: np.ndarray, confs: np.ndarray, img_sha
         if len(filtered_col) < 3:
             continue
 
-        # Fill isolated 1-2 missed trays inside a continuous stack using local tray pitch
-        f_yc = (filtered_col[:, 1] + filtered_col[:, 3]) / 2
-        raw_gaps = np.diff(f_yc)
-        valid_g = raw_gaps[raw_gaps > (box_h * 0.55)]
-        med_pitch = float(np.median(valid_g)) if len(valid_g) > 0 else box_h
-        single_g = valid_g[valid_g < (med_pitch * 1.55)]
-        pitch = float(np.mean(single_g)) if len(single_g) > 0 else med_pitch
-
-        filled_b = [filtered_col[0]]
-        filled_c = [float(filtered_confs[0])]
-        for idx_g in range(1, len(filtered_col)):
-            prev_b = filled_b[-1]
-            cur_b = filtered_col[idx_g]
-            gap = ((cur_b[1] + cur_b[3]) / 2) - ((prev_b[1] + prev_b[3]) / 2)
-            if pitch > 0 and (1.68 * pitch) <= gap <= (3.25 * pitch):
-                missing_n = max(1, int(round(gap / pitch)) - 1)
-                for m_k in range(1, missing_n + 1):
-                    t = m_k / float(missing_n + 1)
-                    interp_b = prev_b * (1.0 - t) + cur_b * t
-                    filled_b.append(interp_b)
-                    filled_c.append(0.50)
-            filled_b.append(cur_b)
-            filled_c.append(float(filtered_confs[idx_g]))
-
-        valid_columns.append((np.array(filled_b), np.array(filled_c)))
+        # Append only genuine model detections (no synthetic interpolated boxes)
+        valid_columns.append((filtered_col, filtered_confs))
 
     return valid_columns
 

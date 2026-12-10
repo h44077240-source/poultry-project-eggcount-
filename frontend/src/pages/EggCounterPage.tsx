@@ -2394,7 +2394,9 @@ export default function EggCounterPage() {
                     }}>
                       <div>
                         ✨ ML Dual View: {(openaiResult as any).num_stacks} Stacks (Top)
-                        {(openaiResult as any).col_heights && (openaiResult as any).col_heights.length > 1
+                        {(openaiResult as any).col_heights &&
+                        (openaiResult as any).col_heights.length > 1 &&
+                        (openaiResult as any).col_heights.length === (openaiResult as any).num_stacks
                           ? ` | Columns: ${(openaiResult as any).col_heights.join(' + ')} = ${openaiResult.tray_count} Trays`
                           : ` × ${(openaiResult as any).stack_height} Layers = ${openaiResult.tray_count} Trays`}
                         {` (${openaiResult.egg_count} Eggs)`}
