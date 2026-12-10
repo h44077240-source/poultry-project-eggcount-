@@ -371,8 +371,8 @@ def _sync_generate_frames(video_source, ref_settings=None):
             import re
             clean_base = re.sub(r'[^a-zA-Z0-9_]', '_', f_base)
             possible_cache_names = [
-                f"{clean_base}_{f_size}_v5.json",
-                f"{clean_base}_v5.json",
+                f"{clean_base}_{f_size}_v6.json",
+                f"{clean_base}_v6.json",
             ]
             cache_dirs = [
                 os.path.join(os.path.dirname(__file__), "cache_tracks"),
@@ -397,7 +397,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
             if video_cache is None:
                 primary_cache_dir = os.path.join(os.path.dirname(__file__), "cache_tracks")
                 os.makedirs(primary_cache_dir, exist_ok=True)
-                cache_path = os.path.join(primary_cache_dir, f"{clean_base}_{f_size}_v5.json")
+                cache_path = os.path.join(primary_cache_dir, f"{clean_base}_{f_size}_v6.json")
                 video_cache = {}
                 is_recording_cache = True
         except Exception as e:
@@ -449,7 +449,8 @@ def _sync_generate_frames(video_source, ref_settings=None):
                 "box": list(d["box"]),
                 "center": tuple(d["center"]),
                 "lost": 0,
-                "hits": 3
+                "hits": 3,
+                "comb_px": int(d.get("comb_px", 0)),
             }
     except Exception as e:
         print(f"[TRACKER Frame 0 Note] {e}")
@@ -509,6 +510,14 @@ def _sync_generate_frames(video_source, ref_settings=None):
     encode_param = [int(cv2.IMWRITE_JPEG_QUALITY), 50 if os.environ.get("RENDER") == "true" else 65]
     prev_gray = cv2.cvtColor(disp0, cv2.COLOR_BGR2GRAY)
     start_wall = None
+    cum_pan_x = 0.0
+    cum_pan_y = 0.0
+    pan_history = {0: (0.0, 0.0)}
+    pan_grid_pts = [
+        [OUT_W * gx, OUT_H * gy]
+        for gy in (0.25, 0.50, 0.75)
+        for gx in (0.20, 0.40, 0.60, 0.80)
+    ]
 
     try:
         while cap.isOpened():
@@ -554,21 +563,30 @@ def _sync_generate_frames(video_source, ref_settings=None):
             display = cv2.resize(frame, (OUT_W, OUT_H), interpolation=cv2.INTER_LINEAR)
             gray = cv2.cvtColor(display, cv2.COLOR_BGR2GRAY)
 
-            # 1. Multi-point Lucas-Kanade Optical Flow on active hen heads inside zone
-            active_ids = [hid for hid, h in hens.items() if h["lost"] <= 3 and is_in_zone(*h["center"])]
-            if len(active_ids) > 0 and prev_gray is not None:
+            # 1. Multi-point Lucas-Kanade Optical Flow on active hens, tentative hens, and global camera pan grid
+            active_ids = [hid for hid, h in hens.items() if h["lost"] <= 7]
+            tent_ids = list(tentative_hens.keys())
+            cam_dx, cam_dy = 0.0, 0.0
+            if prev_gray is not None:
                 is_cloud = os.environ.get("RENDER") == "true"
                 hen_shifts = {hid: [] for hid in active_ids}
+                tent_shifts = {tid: [] for tid in tent_ids}
                 pts_in = []
                 pt_map = []
+                for gx, gy in pan_grid_pts:
+                    pts_in.append([[gx, gy]])
+                    pt_map.append(("pan", 0))
                 for hid in active_ids:
                     cx, cy = hens[hid]["center"]
                     bh = hens[hid]["box"][3] - hens[hid]["box"][1]
-                    # Sample center of comb and slightly above within head crest
                     pts_in.append([[cx, cy]])
-                    pt_map.append(hid)
+                    pt_map.append(("hen", hid))
                     pts_in.append([[cx, cy - bh * 0.18]])
-                    pt_map.append(hid)
+                    pt_map.append(("hen", hid))
+                for tid in tent_ids:
+                    tcx, tcy = tentative_hens[tid]["center"]
+                    pts_in.append([[tcx, tcy]])
+                    pt_map.append(("tent", tid))
 
                 pts_in_arr = np.array(pts_in, dtype=np.float32)
                 lk_win = (17, 17) if is_cloud else (21, 21)
@@ -579,37 +597,94 @@ def _sync_generate_frames(video_source, ref_settings=None):
                     criteria=(cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 10, 0.03)
                 )
 
-                for i, hid in enumerate(pt_map):
+                pan_dxs, pan_dys = [], []
+                for i, (kind, key_id) in enumerate(pt_map):
                     if status[i][0] == 1:
                         dx = float(pts_out[i][0][0] - pts_in_arr[i][0][0])
                         dy = float(pts_out[i][0][1] - pts_in_arr[i][0][1])
-                        # Allow actual camera & hen motion up to 24px per frame
-                        if abs(dx) <= 24.0 and abs(dy) <= 24.0:
-                            hen_shifts[hid].append((dx, dy))
+                        if abs(dx) <= 32.0 and abs(dy) <= 32.0:
+                            if kind == "pan":
+                                pan_dxs.append(dx)
+                                pan_dys.append(dy)
+                            elif kind == "hen":
+                                hen_shifts[key_id].append((dx, dy))
+                            else:
+                                tent_shifts[key_id].append((dx, dy))
 
+                if pan_dxs:
+                    cam_dx = float(np.median(pan_dxs))
+                    cam_dy = float(np.median(pan_dys))
+                cum_pan_x += cam_dx
+                cum_pan_y += cam_dy
+                pan_history[f_idx] = (cum_pan_x, cum_pan_y)
+                if len(pan_history) > 150:
+                    oldest_k = f_idx - 150
+                    for pk in list(pan_history.keys()):
+                        if pk < oldest_k:
+                            del pan_history[pk]
+
+                pan_mag = math.hypot(cam_dx, cam_dy)
                 for hid, shifts in hen_shifts.items():
-                    # Follow the hen's motion smoothly frame-by-frame
-                    if len(shifts) >= 1 and hens[hid]["lost"] <= 3:
+                    if len(shifts) >= 1:
                         mdx = float(np.median([s[0] for s in shifts]))
                         mdy = float(np.median([s[1] for s in shifts]))
-                        b = hens[hid]["box"]
-                        hens[hid]["box"] = [b[0] + mdx, b[1] + mdy, b[2] + mdx, b[3] + mdy]
-                        hens[hid]["center"] = (
-                            (hens[hid]["box"][0] + hens[hid]["box"][2]) / 2.0,
-                            (hens[hid]["box"][1] + hens[hid]["box"][3]) / 2.0
-                        )
+                        # Prevent white vertical cage wires from pinning a panning comb box behind global camera pan
+                        if pan_mag >= 2.0 and math.hypot(mdx - cam_dx, mdy - cam_dy) > max(5.5, pan_mag * 0.65):
+                            mdx, mdy = cam_dx, cam_dy
+                    elif abs(cam_dx) > 0.1 or abs(cam_dy) > 0.1:
+                        mdx, mdy = cam_dx, cam_dy
+                    else:
+                        continue
+                    b = hens[hid]["box"]
+                    hens[hid]["box"] = [b[0] + mdx, b[1] + mdy, b[2] + mdx, b[3] + mdy]
+                    hens[hid]["center"] = (
+                        (hens[hid]["box"][0] + hens[hid]["box"][2]) / 2.0,
+                        (hens[hid]["box"][1] + hens[hid]["box"][3]) / 2.0
+                    )
+
+                for tid, shifts in tent_shifts.items():
+                    if len(shifts) >= 1:
+                        mdx, mdy = shifts[0]
+                        if pan_mag >= 2.0 and math.hypot(mdx - cam_dx, mdy - cam_dy) > max(5.5, pan_mag * 0.65):
+                            mdx, mdy = cam_dx, cam_dy
+                    elif abs(cam_dx) > 0.1 or abs(cam_dy) > 0.1:
+                        mdx, mdy = cam_dx, cam_dy
+                    else:
+                        continue
+                    tb = tentative_hens[tid]["box"]
+                    tentative_hens[tid]["box"] = [tb[0] + mdx, tb[1] + mdy, tb[2] + mdx, tb[3] + mdy]
+                    tentative_hens[tid]["center"] = (
+                        (tentative_hens[tid]["box"][0] + tentative_hens[tid]["box"][2]) / 2.0,
+                        (tentative_hens[tid]["box"][1] + tentative_hens[tid]["box"][3]) / 2.0
+                    )
 
             prev_gray = gray
 
-            # 2. Integrate fresh YOLO comb detections (deterministic cache or non-blocking background AI worker)
+            # 2. Integrate fresh YOLO comb detections (compensating async AI lag with cumulative camera pan)
             fresh = None
+            lag_dx, lag_dy = 0.0, 0.0
             if not is_recording_cache and video_cache is not None and str(f_idx) in video_cache:
                 fresh = video_cache[str(f_idx)]
             elif is_live or is_recording_cache:
                 with ai_lock:
                     if ai_results is not None:
                         fresh = ai_results
+                        ref_fidx = ai_result_fidx
                         ai_results = None
+                        if ref_fidx in pan_history:
+                            px0, py0 = pan_history[ref_fidx]
+                            lag_dx = cum_pan_x - px0
+                            lag_dy = cum_pan_y - py0
+
+            if fresh is not None and (abs(lag_dx) > 0.2 or abs(lag_dy) > 0.2):
+                fresh = [
+                    {
+                        **d,
+                        "box": [d["box"][0] + lag_dx, d["box"][1] + lag_dy, d["box"][2] + lag_dx, d["box"][3] + lag_dy],
+                        "center": (d["center"][0] + lag_dx, d["center"][1] + lag_dy),
+                    }
+                    for d in fresh
+                ]
 
             if fresh is not None:
                 matched_dets = set()
@@ -625,9 +700,9 @@ def _sync_generate_frames(video_source, ref_settings=None):
                         dist = math.hypot(dcx - hx, dcy - hy)
                         iou = compute_iou(d["box"], h["box"])
                         is_ov = check_comb_overlap(d["box"], h["box"], d["center"], h["center"])
-                        # Follow the hen smoothly across natural head bobbing/movement (up to 55px radius or overlap)
-                        if is_ov or dist <= 55.0 or (dist <= 75.0 and iou >= 0.10):
-                            cost = (1.0 - iou) * 0.4 + (dist / 55.0) * 0.6
+                        # Follow the hen smoothly across natural head bobbing/movement (up to 65px radius or overlap)
+                        if is_ov or dist <= 65.0 or (dist <= 85.0 and iou >= 0.08):
+                            cost = (1.0 - iou) * 0.4 + (dist / 65.0) * 0.6
                             cands.append((cost, d_idx, hid))
 
                 cands.sort(key=lambda x: x[0])
@@ -674,7 +749,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
                     dcx, dcy = d["center"]
                     if not is_in_zone(dcx, dcy):
                         continue
-                    if not (12 <= dcx <= OUT_W - 12 and 12 <= dcy <= OUT_H - 12):
+                    if not (4 <= dcx <= OUT_W - 4 and 4 <= dcy <= OUT_H - 4):
                         continue
 
                     # Anti-duplicate & Anti-reboxing: Check if an existing hen is already at this position
@@ -700,9 +775,35 @@ def _sync_generate_frames(video_source, ref_settings=None):
                     if is_body:
                         continue
 
-                    # Match against tentative tracks
+                    # Clear high-conf or solid crimson biological combs promote immediately so panning hens never go undetected
+                    is_strong_comb = (float(d.get("conf", 0.0)) >= 0.35) or (int(d.get("comb_px", 0)) >= 60)
+                    if is_strong_comb:
+                        reclaimed_hid = None
+                        best_ret_dist = 75.0
+                        for r_hid, r_info in list(retired_hens.items()):
+                            if r_hid in hens:
+                                continue
+                            r_dist = math.hypot(d["center"][0] - r_info["center"][0], d["center"][1] - r_info["center"][1])
+                            if r_dist < best_ret_dist:
+                                best_ret_dist = r_dist
+                                reclaimed_hid = r_hid
+                        if reclaimed_hid is not None:
+                            hid = reclaimed_hid
+                            del retired_hens[reclaimed_hid]
+                        else:
+                            hid = next_id
+                            next_id += 1
+                        hens[hid] = {
+                            "box": list(d["box"]),
+                            "center": tuple(d["center"]),
+                            "lost": 0,
+                            "hits": 2
+                        }
+                        continue
+
+                    # Match weaker proposals against tentative tracks
                     best_tid = None
-                    best_tdist = 48.0
+                    best_tdist = 65.0
                     for tid, tdata in tentative_hens.items():
                         tdist = math.hypot(dcx - tdata["center"][0], dcy - tdata["center"][1])
                         if tdist < best_tdist:
@@ -784,15 +885,14 @@ def _sync_generate_frames(video_source, ref_settings=None):
                     del hens[hid]
 
             # 5. Visible hens: ONLY render confirmed combs.
-            # Keep rendering confirmed hens (hits >= 2) smoothly even across brief motion (lost <= 8).
+            # Keep rendering confirmed hens (hits >= 2) smoothly across brief panning/motion (lost <= 7).
             candidate_hens = [
                 hid for hid, h in hens.items()
-                if (h["lost"] <= 2 or (h.get("hits", 0) >= 2 and h["lost"] <= 8)) and
+                if (h["lost"] <= 2 or (h.get("hits", 0) >= 2 and h["lost"] <= 7)) and
                    (4 <= h["center"][0] <= OUT_W - 4 and 4 <= h["center"][1] <= OUT_H - 4)
             ]
-            # Spatial deduplication & Anti-Body Rendering:
-            # Strictly PREVENT duplicate boxes on the SAME comb AND suppress any box on the chicken's body!
-            candidate_hens.sort(key=lambda hid: (hens[hid]["center"][1], hens[hid]["lost"], -hens[hid].get("hits", 0)))
+            # Spatial deduplication (keep distinct upper & lower cage hens)
+            candidate_hens.sort(key=lambda hid: (hens[hid]["lost"], -hens[hid].get("hits", 0), hens[hid]["center"][1]))
             render_hens = []
             for hid in candidate_hens:
                 b1 = hens[hid]["box"]
@@ -802,12 +902,6 @@ def _sync_generate_frames(video_source, ref_settings=None):
                     b2 = hens[r_hid]["box"]
                     c2 = hens[r_hid]["center"]
                     if check_comb_overlap(b1, b2, c1, c2):
-                        overlap = True
-                        break
-                    dx = abs(c1[0] - c2[0])
-                    dy = c1[1] - c2[1]
-                    # Also suppress box on body below an already rendered comb
-                    if dx <= 20.0 and 8.0 <= dy <= 60.0:
                         overlap = True
                         break
                 if not overlap:
@@ -883,18 +977,12 @@ def _sync_generate_frames(video_source, ref_settings=None):
             frame_bytes = buffer.tobytes()
 
             if not is_live:
-                # Exact 1.0x wall-clock pacing so uploaded video ALWAYS runs at normal speed without slow-motion or stutter
+                # Exact 1.0x wall-clock pacing WITHOUT skipping optical-flow frames (keeps pan tracking 100% synced)
                 now = time.time()
                 target_wall = start_wall + (f_idx * frame_interval)
                 sleep_time = target_wall - now
                 if sleep_time > 0.002:
                     time.sleep(sleep_time)
-                elif now - target_wall > frame_interval * 1.5:
-                    # Drop at most 2 intermediate frames if CPU fell behind to stay locked at 1.0x real-time speed
-                    skips = min(2, int((now - target_wall) / frame_interval))
-                    for _ in range(skips):
-                        if cap.grab():
-                            f_idx += 1
             else:
                 time.sleep(0.002)
 
