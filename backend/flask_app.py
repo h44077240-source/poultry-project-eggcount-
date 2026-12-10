@@ -371,8 +371,8 @@ def _sync_generate_frames(video_source, ref_settings=None):
             import re
             clean_base = re.sub(r'[^a-zA-Z0-9_]', '_', f_base)
             possible_cache_names = [
-                f"{clean_base}_{f_size}_v7.json",
-                f"{clean_base}_v7.json",
+                f"{clean_base}_{f_size}_v6.json",
+                f"{clean_base}_v6.json",
             ]
             cache_dirs = [
                 os.path.join(os.path.dirname(__file__), "cache_tracks"),
@@ -397,7 +397,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
             if video_cache is None:
                 primary_cache_dir = os.path.join(os.path.dirname(__file__), "cache_tracks")
                 os.makedirs(primary_cache_dir, exist_ok=True)
-                cache_path = os.path.join(primary_cache_dir, f"{clean_base}_{f_size}_v7.json")
+                cache_path = os.path.join(primary_cache_dir, f"{clean_base}_{f_size}_v6.json")
                 video_cache = {}
                 is_recording_cache = True
         except Exception as e:
@@ -658,11 +658,6 @@ def _sync_generate_frames(video_source, ref_settings=None):
                         (tentative_hens[tid]["box"][1] + tentative_hens[tid]["box"][3]) / 2.0
                     )
 
-                if abs(cam_dx) > 0.1 or abs(cam_dy) > 0.1:
-                    for r_info in retired_hens.values():
-                        rcx, rcy = r_info["center"]
-                        r_info["center"] = (rcx + cam_dx, rcy + cam_dy)
-
             prev_gray = gray
 
             # 2. Integrate fresh YOLO comb detections (compensating async AI lag with cumulative camera pan)
@@ -780,14 +775,11 @@ def _sync_generate_frames(video_source, ref_settings=None):
                     if is_body:
                         continue
 
-                    # Clear high-conf YOLO detections or large confirmed crimson combs promote immediately;
-                    # smaller rescue/low-conf proposals require 2 consistent AI frames so 1-frame specks never get IDs.
-                    det_conf = float(d.get("conf", 0.0))
-                    det_px = int(d.get("comb_px", 0))
-                    is_strong_comb = (det_conf != 0.55 and det_conf >= 0.42) or (det_px >= 400)
+                    # Clear high-conf or solid crimson biological combs promote immediately so panning hens never go undetected
+                    is_strong_comb = (float(d.get("conf", 0.0)) >= 0.35) or (int(d.get("comb_px", 0)) >= 60)
                     if is_strong_comb:
                         reclaimed_hid = None
-                        best_ret_dist = 85.0
+                        best_ret_dist = 75.0
                         for r_hid, r_info in list(retired_hens.items()):
                             if r_hid in hens:
                                 continue
