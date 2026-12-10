@@ -286,6 +286,97 @@ def extract_combs(f_img, model, conf_thresh=0.045, imgsz=480, target_w=None, tar
             if not is_body:
                 comb_only.append(d)
 
+        # Hybrid Crimson Comb Rescue (Zero-Miss Supplement):
+        # Only runs inside verified poultry frames (when YOLO already confirmed >= 1 comb),
+        # so empty rooms, wooden benches, walls, and non-poultry objects stay at 0 detections.
+        # Rescues distant/angled/wire-occluded combs missed by YOLO while rejecting orange chicken feet/legs.
+        if len(comb_only) >= 1:
+            rescue_mask = (
+                (((h_ch <= 7) | (h_ch >= 164)) & (s_ch >= 40) & (v_ch >= 38) & (redness >= 24.0)) |
+                (((h_ch <= 11) | (h_ch >= 162)) & (s_ch >= 52) & (v_ch >= 42) & (redness >= 38.0))
+            ).astype(np.uint8)
+
+            bridged = cv2.dilate(rescue_mask, np.ones((3, 3), np.uint8), iterations=1)
+            r_num, r_labels, r_stats, r_centroids = cv2.connectedComponentsWithStats(bridged, connectivity=8)
+
+            img_scale_orig = max(in_w, in_h) / 640.0
+            min_rescue_px = max(28, int(36 * (img_scale_orig ** 2)))
+            max_rescue_px = int(6500 * (img_scale_orig ** 2))
+
+            rescue_candidates = []
+            for lbl in range(1, r_num):
+                comp_region = (r_labels == lbl)
+                comp_fg = comp_region & (rescue_mask > 0)
+                orig_px = int(np.count_nonzero(comp_fg))
+                if orig_px < min_rescue_px or orig_px > max_rescue_px:
+                    continue
+
+                bw_o = float(r_stats[lbl, cv2.CC_STAT_WIDTH])
+                bh_o = float(r_stats[lbl, cv2.CC_STAT_HEIGHT])
+                if bw_o > in_w * 0.22 or bh_o > in_h * 0.24:
+                    continue
+                aspect = bw_o / max(1.0, bh_o)
+                if aspect < 0.25 or aspect > 3.5:
+                    continue
+
+                comp_red = redness[comp_fg]
+                if float(np.max(comp_red)) < 38.0 or float(np.percentile(comp_red, 85)) < 24.0:
+                    continue
+                med_r = float(np.median(r_ch[comp_fg]))
+                mean_s = float(np.mean(s_ch[comp_fg]))
+                if med_r < 65.0 or mean_s < 42.0:
+                    continue
+
+                cx = float(r_centroids[lbl][0]) * scale_x_det
+                cy = float(r_centroids[lbl][1]) * scale_y_det
+                if cy <= 4 or cy >= out_h - 4 or cx <= 4 or cx >= out_w - 4:
+                    continue
+
+                w_final = max(14.0 * scale_factor, min(bw_o * scale_x_det + 4.0, 28.0 * scale_factor))
+                h_final = max(13.0 * scale_factor, min(bh_o * scale_y_det + 4.0, 26.0 * scale_factor))
+                hw, hh = w_final / 2.0, h_final / 2.0
+                box = [cx - hw, cy - hh, cx + hw, cy + hh]
+                mean_red = float(np.mean(comp_red))
+
+                rescue_candidates.append({
+                    "box": box,
+                    "center": (cx, cy),
+                    "conf": 0.55,
+                    "comb_px": orig_px,
+                    "score": orig_px * mean_red,
+                })
+
+            rescue_candidates.sort(key=lambda c: c["score"], reverse=True)
+
+            for cand in rescue_candidates:
+                cx, cy = cand["center"]
+                box = cand["box"]
+                dup = False
+                for ex in comb_only:
+                    if check_comb_overlap(box, ex["box"], (cx, cy), ex["center"]):
+                        # Propagate true crimson pixel area to overlapping YOLO comb for close-up lobe/wattle suppression
+                        if cand["comb_px"] > ex.get("comb_px", 0):
+                            ex["comb_px"] = cand["comb_px"]
+                        dup = True
+                        break
+                    ex_px = ex.get("comb_px", 0)
+                    if ex_px >= 2500 and cand["comb_px"] < ex_px * 0.25:
+                        dx_lim, dy_lim = 64.0 * scale_factor, 66.0 * scale_factor
+                    elif ex_px >= 900:
+                        dx_lim, dy_lim = 48.0 * scale_factor, 52.0 * scale_factor
+                    else:
+                        dx_lim, dy_lim = 22.0 * scale_factor, 30.0 * scale_factor
+                    if abs(cx - ex["center"][0]) < dx_lim and abs(cy - ex["center"][1]) < dy_lim:
+                        dup = True
+                        break
+                if not dup:
+                    comb_only.append({
+                        "box": box,
+                        "center": (cx, cy),
+                        "conf": cand["conf"],
+                        "comb_px": cand["comb_px"],
+                    })
+
         return comb_only
     except Exception as e:
         print(f"[COMB_DETECTOR Error] {e}")

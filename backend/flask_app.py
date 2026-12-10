@@ -371,8 +371,8 @@ def _sync_generate_frames(video_source, ref_settings=None):
             import re
             clean_base = re.sub(r'[^a-zA-Z0-9_]', '_', f_base)
             possible_cache_names = [
-                f"{clean_base}_{f_size}_v4.json",
-                f"{clean_base}_v4.json",
+                f"{clean_base}_{f_size}_v5.json",
+                f"{clean_base}_v5.json",
             ]
             cache_dirs = [
                 os.path.join(os.path.dirname(__file__), "cache_tracks"),
@@ -397,7 +397,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
             if video_cache is None:
                 primary_cache_dir = os.path.join(os.path.dirname(__file__), "cache_tracks")
                 os.makedirs(primary_cache_dir, exist_ok=True)
-                cache_path = os.path.join(primary_cache_dir, f"{clean_base}_{f_size}_v4.json")
+                cache_path = os.path.join(primary_cache_dir, f"{clean_base}_{f_size}_v5.json")
                 video_cache = {}
                 is_recording_cache = True
         except Exception as e:
