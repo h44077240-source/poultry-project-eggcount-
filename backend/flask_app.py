@@ -114,6 +114,10 @@ def get_tracking_model():
             sess_opts.intra_op_num_threads = min(4, os.cpu_count() or 2)
             sess_opts.inter_op_num_threads = 1
             sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+            try:
+                sess_opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
+            except Exception:
+                pass
             ort_session = ort.InferenceSession(MODEL_PATH, sess_opts, providers=['CPUExecutionProvider'])
             ort_input_name = ort_session.get_inputs()[0].name
             # Warmup
@@ -370,9 +374,12 @@ def _sync_generate_frames(video_source, ref_settings=None):
             f_base = os.path.basename(actual_source).replace('.', '_')
             import re
             clean_base = re.sub(r'[^a-zA-Z0-9_]', '_', f_base)
+            # Strip per-upload timestamp prefix so re-uploading the same video ALWAYS reuses deterministic cache
+            canonical_base = re.sub(r'^upload_\d+_', '', clean_base)
             possible_cache_names = [
-                f"{clean_base}_{f_size}_v6.json",
-                f"{clean_base}_v6.json",
+                f"{canonical_base}_{f_size}_v7.json",
+                f"{clean_base}_{f_size}_v7.json",
+                f"{canonical_base}_v7.json",
             ]
             cache_dirs = [
                 os.path.join(os.path.dirname(__file__), "cache_tracks"),
@@ -397,7 +404,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
             if video_cache is None:
                 primary_cache_dir = os.path.join(os.path.dirname(__file__), "cache_tracks")
                 os.makedirs(primary_cache_dir, exist_ok=True)
-                cache_path = os.path.join(primary_cache_dir, f"{clean_base}_{f_size}_v6.json")
+                cache_path = os.path.join(primary_cache_dir, f"{canonical_base}_{f_size}_v7.json")
                 video_cache = {}
                 is_recording_cache = True
         except Exception as e:
@@ -472,11 +479,14 @@ def _sync_generate_frames(video_source, ref_settings=None):
     ai_frame_idx = 0
     ai_results = None
     ai_result_fidx = 0
+    ai_busy = False
     ai_running = True
+    last_ai_sent_fidx = -6
+    last_ai_done_fidx = 0
 
     if is_live or is_recording_cache:
         def ai_worker_proc():
-            nonlocal ai_frame, ai_frame_idx, ai_results, ai_result_fidx, ai_running
+            nonlocal ai_frame, ai_frame_idx, ai_results, ai_result_fidx, ai_busy, ai_running
             while ai_running and active_stream_session_id == my_session_id:
                 img_to_run = None
                 run_fidx = 0
@@ -485,6 +495,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
                         img_to_run = ai_frame
                         run_fidx = ai_frame_idx
                         ai_frame = None
+                        ai_busy = True
                 if img_to_run is None:
                     time.sleep(0.004)
                     continue
@@ -500,7 +511,10 @@ def _sync_generate_frames(video_source, ref_settings=None):
                         ai_result_fidx = run_fidx
                 except Exception:
                     pass
-                time.sleep(0.02 if os.environ.get("RENDER") == "true" else 0.005)
+                finally:
+                    with ai_lock:
+                        ai_busy = False
+                time.sleep(0.015 if os.environ.get("RENDER") == "true" else 0.004)
 
         ai_worker_thread = threading.Thread(target=ai_worker_proc, daemon=True)
         ai_worker_thread.start()
@@ -660,7 +674,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
 
             prev_gray = gray
 
-            # 2. Integrate fresh YOLO comb detections (compensating async AI lag with cumulative camera pan)
+            # 2. Integrate fresh YOLO comb detections (non-blocking 1.0x speed with pan-lag compensation)
             fresh = None
             lag_dx, lag_dy = 0.0, 0.0
             if not is_recording_cache and video_cache is not None and str(f_idx) in video_cache:
@@ -671,6 +685,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
                         fresh = ai_results
                         ref_fidx = ai_result_fidx
                         ai_results = None
+                        last_ai_done_fidx = ref_fidx
                         if ref_fidx in pan_history:
                             px0, py0 = pan_history[ref_fidx]
                             lag_dx = cum_pan_x - px0
@@ -863,10 +878,12 @@ def _sync_generate_frames(video_source, ref_settings=None):
 
             # 3. Dispatch current crisp frame whenever background AI worker is ready (zero video block)
             if is_live or is_recording_cache:
-                with ai_lock:
-                    if ai_frame is None:
-                        ai_frame = frame.copy()
-                        ai_frame_idx = f_idx
+                if (f_idx - last_ai_sent_fidx) >= 3:
+                    with ai_lock:
+                        if not ai_busy and ai_frame is None:
+                            ai_frame = frame.copy()
+                            ai_frame_idx = f_idx
+                            last_ai_sent_fidx = f_idx
 
             # 4. Clean retirement with short Re-ID memory (prevents duplicate IDs #34/#35/#36 when hen dips head briefly)
             for r_hid in list(retired_hens.keys()):
