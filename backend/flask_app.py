@@ -120,7 +120,6 @@ def get_tracking_model():
                 pass
             ort_session = ort.InferenceSession(MODEL_PATH, sess_opts, providers=['CPUExecutionProvider'])
             ort_input_name = ort_session.get_inputs()[0].name
-            # Warmup
             dummy = np.zeros((1, 3, 352, 352), dtype=np.float32)
             ort_session.run(None, {ort_input_name: dummy})
             print(f"[TRACKER] Direct ONNX runtime loaded & warmed up from {MODEL_PATH}!")
@@ -346,13 +345,13 @@ def _sync_generate_frames(video_source, ref_settings=None):
 
     ai_imgsz = 352 if max(orig_w, orig_h) < 1280 else 416
 
-    def extract_combs(f_img, conf_thresh=0.045, imgsz=None, allow_rescue_fallback=False):
+    def extract_combs(f_img, conf_thresh=0.045, imgsz=None, allow_rescue_fallback=False, sess_override=None):
         if imgsz is None:
             imgsz = ai_imgsz
         from app.ai.comb_detector import extract_combs as shared_extract_combs
         return shared_extract_combs(
             f_img,
-            active_model,
+            sess_override if sess_override is not None else active_model,
             conf_thresh=conf_thresh,
             imgsz=imgsz,
             target_w=OUT_W,
@@ -382,9 +381,9 @@ def _sync_generate_frames(video_source, ref_settings=None):
             # Strip per-upload timestamp prefix so re-uploading the same video ALWAYS reuses deterministic cache
             canonical_base = re.sub(r'^upload_\d+_', '', clean_base)
             possible_cache_names = [
-                f"{canonical_base}_{f_size}_v11.json",
-                f"{clean_base}_{f_size}_v11.json",
-                f"{canonical_base}_v11.json",
+                f"{canonical_base}_{f_size}_v13.json",
+                f"{clean_base}_{f_size}_v13.json",
+                f"{canonical_base}_v13.json",
             ]
             cache_dirs = [
                 os.path.join(os.path.dirname(__file__), "cache_tracks"),
@@ -409,7 +408,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
             if video_cache is None:
                 primary_cache_dir = os.path.join(os.path.dirname(__file__), "cache_tracks")
                 os.makedirs(primary_cache_dir, exist_ok=True)
-                cache_path = os.path.join(primary_cache_dir, f"{canonical_base}_{f_size}_v11.json")
+                cache_path = os.path.join(primary_cache_dir, f"{canonical_base}_{f_size}_v13.json")
                 video_cache = {}
                 is_recording_cache = True
         except Exception as e:
@@ -461,6 +460,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
                 "box": list(d["box"]),
                 "center": tuple(d["center"]),
                 "lost": 0,
+                "last_seen_fidx": 0,
                 "hits": 3,
                 "comb_px": int(d.get("comb_px", 0)),
             }
@@ -479,7 +479,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
         except Exception:
             pass
 
-    # Background AI worker for BOTH Live Camera and Uncached Uploaded Videos (keeps playback 100% smooth 1x speed)
+    # Single high-speed 4-thread ONNX background worker (avoids dual-session cache/GIL contention)
     ai_lock = threading.Lock()
     ai_frame = None
     ai_frame_idx = 0
@@ -487,8 +487,9 @@ def _sync_generate_frames(video_source, ref_settings=None):
     ai_result_fidx = 0
     ai_busy = False
     ai_running = True
-    last_ai_sent_fidx = -6
+    last_ai_sent_fidx = -4
     last_ai_done_fidx = 0
+    ai_update_gap = 6
 
     if is_live or is_recording_cache:
         def ai_worker_proc():
@@ -506,7 +507,11 @@ def _sync_generate_frames(video_source, ref_settings=None):
                     time.sleep(0.004)
                     continue
                 try:
-                    fresh_dets = extract_combs(img_to_run, conf_thresh=0.045, allow_rescue_fallback=poultry_confirmed_in_video)
+                    fresh_dets = extract_combs(
+                        img_to_run,
+                        conf_thresh=0.045,
+                        allow_rescue_fallback=poultry_confirmed_in_video,
+                    )
                     if any(float(d.get("conf", 0.0)) != 0.55 for d in fresh_dets):
                         poultry_confirmed_in_video = True
                     if is_recording_cache and video_cache is not None:
@@ -522,10 +527,9 @@ def _sync_generate_frames(video_source, ref_settings=None):
                 finally:
                     with ai_lock:
                         ai_busy = False
-                time.sleep(0.015 if os.environ.get("RENDER") == "true" else 0.004)
+                time.sleep(0.012 if os.environ.get("RENDER") == "true" else 0.004)
 
-        ai_worker_thread = threading.Thread(target=ai_worker_proc, daemon=True)
-        ai_worker_thread.start()
+        threading.Thread(target=ai_worker_proc, daemon=True).start()
 
     f_idx = 0
     step_no = 0
@@ -694,12 +698,15 @@ def _sync_generate_frames(video_source, ref_settings=None):
             lag_dx, lag_dy = 0.0, 0.0
             if not is_recording_cache and video_cache is not None and str(f_idx) in video_cache:
                 fresh = video_cache[str(f_idx)]
+                ai_update_gap = max(1, f_idx - last_ai_done_fidx)
+                last_ai_done_fidx = f_idx
             elif is_live or is_recording_cache:
                 with ai_lock:
                     if ai_results is not None:
                         fresh = ai_results
                         ref_fidx = ai_result_fidx
                         ai_results = None
+                        ai_update_gap = max(1, ref_fidx - last_ai_done_fidx)
                         last_ai_done_fidx = ref_fidx
                         if ref_fidx in pan_history:
                             px0, py0 = pan_history[ref_fidx]
@@ -760,6 +767,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
                         (hens[hid]["box"][1] + hens[hid]["box"][3]) / 2.0
                     )
                     hens[hid]["lost"] = 0
+                    hens[hid]["last_seen_fidx"] = f_idx
                     hens[hid]["hits"] = hens[hid].get("hits", 0) + 1
                     if int(d.get("comb_px", 0)) > int(hens[hid].get("comb_px", 0)):
                         hens[hid]["comb_px"] = int(d.get("comb_px", 0))
@@ -785,7 +793,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
                     dcx, dcy = d["center"]
                     if not is_in_zone(dcx, dcy):
                         continue
-                    if not (14 <= dcx <= OUT_W - 14 and 10 <= dcy <= OUT_H - 10):
+                    if not (14 <= dcx <= OUT_W - 14 and 4 <= dcy <= OUT_H - 4):
                         continue
 
                     # Anti-duplicate & Anti-reboxing: Check if an existing hen is already at this comb (including opposite lobes of big combs)
@@ -804,6 +812,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
                         hens[matched_existing]["box"] = list(d["box"])
                         hens[matched_existing]["center"] = d["center"]
                         hens[matched_existing]["lost"] = 0
+                        hens[matched_existing]["last_seen_fidx"] = f_idx
                         hens[matched_existing]["hits"] = hens[matched_existing].get("hits", 0) + 1
                         if int(d.get("comb_px", 0)) > int(hens[matched_existing].get("comb_px", 0)):
                             hens[matched_existing]["comb_px"] = int(d.get("comb_px", 0))
@@ -817,8 +826,37 @@ def _sync_generate_frames(video_source, ref_settings=None):
                     if is_body:
                         continue
 
-                    # Require 2 consistent AI frames (<=0.23s apart) before assigning permanent sequential ID
-                    # so 1-frame boundary glints NEVER burn numbers and cause 11 -> 14 sequence skips!
+                    # Always promote high-conf YOLO or verified large crimson combs immediately inside safe interior
+                    # so panning combs appear instantaneously without 1-2s delay.
+                    det_conf = float(d.get("conf", 0.0))
+                    det_px = int(d.get("comb_px", 0))
+                    is_strong_comb = (det_conf != 0.55 and det_conf >= 0.36) or (det_conf == 0.55 and det_px >= 600)
+                    if is_strong_comb:
+                        reclaimed_hid = None
+                        best_ret_dist = 95.0
+                        for r_hid, r_info in list(retired_hens.items()):
+                            if r_hid in hens:
+                                continue
+                            r_dist = math.hypot(d["center"][0] - r_info["center"][0], d["center"][1] - r_info["center"][1])
+                            if r_dist < best_ret_dist:
+                                best_ret_dist = r_dist
+                                reclaimed_hid = r_hid
+                        if reclaimed_hid is not None:
+                            hid = reclaimed_hid
+                            del retired_hens[reclaimed_hid]
+                        else:
+                            hid = next_id
+                            next_id += 1
+                        hens[hid] = {
+                            "box": list(d["box"]),
+                            "center": tuple(d["center"]),
+                            "lost": 0,
+                            "last_seen_fidx": f_idx,
+                            "hits": 2,
+                            "comb_px": det_px,
+                        }
+                        continue
+
                     best_tid = None
                     best_tdist = 75.0
                     for tid, tdata in tentative_hens.items():
@@ -856,6 +894,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
                                 "box": list(d["box"]),
                                 "center": d["center"],
                                 "lost": 0,
+                                "last_seen_fidx": f_idx,
                                 "hits": t["hits"],
                                 "comb_px": int(d.get("comb_px", 0)),
                             }
@@ -879,7 +918,7 @@ def _sync_generate_frames(video_source, ref_settings=None):
                         if tentative_hens[tid]["lost"] >= 4:
                             del tentative_hens[tid]
 
-            # 3. Dispatch current crisp frame whenever background AI worker is ready (zero video block)
+            # 3. Dispatch crisp frame when 4-thread AI worker is ready (zero video block)
             if is_live or is_recording_cache:
                 if (f_idx - last_ai_sent_fidx) >= 3:
                     with ai_lock:
@@ -904,10 +943,12 @@ def _sync_generate_frames(video_source, ref_settings=None):
                         retired_hens[hid] = {"center": (cx, cy), "retired_at": f_idx}
                     del hens[hid]
 
-            # 5. Visible hens: ONLY render confirmed combs (lost <= 3 prevents stale ghost boxes on wires/bars)
+            # 5. Visible hens: adaptive frame-age persistence (never disappears early if AI runs every 20 frames on battery)
+            stale_limit = max(18, min(36, ai_update_gap + 12))
             candidate_hens = [
                 hid for hid, h in hens.items()
                 if (h["lost"] <= 2 or (h.get("hits", 0) >= 2 and h["lost"] <= 3)) and
+                   (f_idx - h.get("last_seen_fidx", f_idx)) <= stale_limit and
                    (4 <= h["center"][0] <= OUT_W - 4 and 4 <= h["center"][1] <= OUT_H - 4)
             ]
             # Spatial deduplication (keep distinct upper & lower cage hens)

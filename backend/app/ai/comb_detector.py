@@ -376,7 +376,7 @@ def extract_combs(f_img, model, conf_thresh=0.045, imgsz=480, target_w=None, tar
 
                 # Dual Biological Signature Gate: rejects orange chicken feet/legs (medH=4..12, G>B), feed pellets & wire
                 is_true_crimson = (med_h_c >= 164.0) or (med_h_c <= 3.0 and max_red >= 44.0 and med_rg >= med_rb - 2.0)
-                is_sunlit_scarlet = (max_red >= 56.0) and (p85_red >= 38.0) and (med_r >= 135.0) and (mean_s >= 92.0)
+                is_sunlit_scarlet = (max_red >= 56.0) and (p85_red >= 38.0) and (med_r >= 135.0) and (mean_s >= 84.0)
                 if not (is_true_crimson or is_sunlit_scarlet):
                     continue
 
