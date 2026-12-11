@@ -222,13 +222,18 @@ def filter_and_validate_side_boxes(boxes: np.ndarray, confs: np.ndarray, img_sha
 
         box_h = float(np.median(col_boxes[:, 3] - col_boxes[:, 1]))
 
-        # Remove duplicate vertical detections closer than 0.52 * box_h (keep higher confidence)
+        # Remove duplicate vertical detections on the same tray (by center proximity OR vertical overlap ratio)
         dedup_b, dedup_c = [], []
         for b, c in zip(col_boxes, col_confs):
             yc = (b[1] + b[3]) / 2
+            cur_h = max(1.0, float(b[3] - b[1]))
             if dedup_b:
-                prev_yc = (dedup_b[-1][1] + dedup_b[-1][3]) / 2
-                if abs(yc - prev_yc) < (box_h * 0.52):
+                prev_b = dedup_b[-1]
+                prev_yc = (prev_b[1] + prev_b[3]) / 2
+                prev_h = max(1.0, float(prev_b[3] - prev_b[1]))
+                inter_y = max(0.0, min(float(b[3]), float(prev_b[3])) - max(float(b[1]), float(prev_b[1])))
+                v_overlap = inter_y / min(cur_h, prev_h)
+                if abs(yc - prev_yc) < (box_h * 0.62) or v_overlap > 0.38:
                     if c > dedup_c[-1]:
                         dedup_b[-1] = b
                         dedup_c[-1] = c
