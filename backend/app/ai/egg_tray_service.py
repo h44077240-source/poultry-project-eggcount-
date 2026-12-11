@@ -262,22 +262,6 @@ def filter_and_validate_side_boxes(boxes: np.ndarray, confs: np.ndarray, img_sha
         filtered_col = col_boxes[keep]
         filtered_confs = col_confs[keep]
 
-        # Remove top/bottom edge-clipped double-detections squeezed between two adjacent trays
-        if len(filtered_col) >= 4:
-            edge_keep = np.ones(len(filtered_col), dtype=bool)
-            for idx_e in (1, len(filtered_col) - 2):
-                h_prev = float(filtered_col[idx_e - 1, 3] - filtered_col[idx_e - 1, 1])
-                h_next = float(filtered_col[idx_e + 1, 3] - filtered_col[idx_e + 1, 1])
-                if min(h_prev, h_next) < (box_h * 0.85):
-                    yc_prev = (filtered_col[idx_e - 1, 1] + filtered_col[idx_e - 1, 3]) / 2
-                    yc_next = (filtered_col[idx_e + 1, 1] + filtered_col[idx_e + 1, 3]) / 2
-                    ov_up = min(float(filtered_col[idx_e, 3]), float(filtered_col[idx_e - 1, 3])) - max(float(filtered_col[idx_e, 1]), float(filtered_col[idx_e - 1, 1]))
-                    ov_dn = min(float(filtered_col[idx_e, 3]), float(filtered_col[idx_e + 1, 3])) - max(float(filtered_col[idx_e, 1]), float(filtered_col[idx_e + 1, 1]))
-                    if (yc_next - yc_prev) < (h_prev + h_next) * 0.90 and ov_up > 0 and ov_dn > 0 and filtered_confs[idx_e] < min(filtered_confs[idx_e - 1], filtered_confs[idx_e + 1]):
-                        edge_keep[idx_e] = False
-            filtered_col = filtered_col[edge_keep]
-            filtered_confs = filtered_confs[edge_keep]
-
         # Trim low-confidence boundary shadows (e.g., floor/ceiling edge hallucinations) while preserving shadowed interior trays
         while len(filtered_col) >= 4 and filtered_confs[0] < 0.22:
             filtered_col = filtered_col[1:]
@@ -285,6 +269,25 @@ def filter_and_validate_side_boxes(boxes: np.ndarray, confs: np.ndarray, img_sha
         while len(filtered_col) >= 4 and filtered_confs[-1] < 0.22:
             filtered_col = filtered_col[:-1]
             filtered_confs = filtered_confs[:-1]
+
+        # Remove top/bottom boundary double-detections squeezed over a single edge tray (e.g., 0.37 + 0.26 on top row)
+        if len(filtered_col) >= 4:
+            edge_yc = (filtered_col[:, 1] + filtered_col[:, 3]) / 2
+            raw_g = np.diff(edge_yc)
+            valid_g = raw_g[raw_g > (box_h * 0.55)]
+            med_g = float(np.median(valid_g)) if len(valid_g) > 0 else box_h
+            single_g = valid_g[valid_g < (med_g * 1.45)]
+            pitch = max(float(np.median(single_g)) if len(single_g) > 0 else med_g, box_h)
+
+            edge_keep = np.ones(len(filtered_col), dtype=bool)
+            n_col = len(filtered_col)
+            for idx_a, idx_b, idx_far in ((0, 1, 2), (n_col - 2, n_col - 1, n_col - 3)):
+                if abs(edge_yc[idx_b] - edge_yc[idx_a]) < (box_h * 0.72) and abs(edge_yc[idx_far] - (edge_yc[idx_a] if idx_a == 0 else edge_yc[idx_b])) < (pitch * 1.72):
+                    ov = min(float(filtered_col[idx_a, 3]), float(filtered_col[idx_b, 3])) - max(float(filtered_col[idx_a, 1]), float(filtered_col[idx_b, 1]))
+                    if ov > 0 and min(filtered_confs[idx_a], filtered_confs[idx_b]) < 0.32:
+                        edge_keep[idx_b if filtered_confs[idx_a] >= filtered_confs[idx_b] else idx_a] = False
+            filtered_col = filtered_col[edge_keep]
+            filtered_confs = filtered_confs[edge_keep]
 
         if len(filtered_col) < 3:
             continue
@@ -518,6 +521,10 @@ def analyze_dual_egg_trays(img1_bytes: bytes, img2_bytes: bytes) -> Dict[str, An
         total_trays = num_stacks * stack_height
 
     total_eggs = total_trays * EGGS_PER_TRAY
+    logger.info(
+        "Dual-view result: stacks=%d stack_height=%d col_heights=%s total_trays=%d swapped=%s",
+        num_stacks, stack_height, col_heights, total_trays, auto_swapped,
+    )
 
     # Generate base64 annotated images with bounding boxes plotted (cleaned of all background noise)
     _, top_buf = cv2.imencode(".jpg", top_plotted)
