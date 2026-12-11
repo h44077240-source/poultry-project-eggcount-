@@ -83,12 +83,21 @@ async def get_locations(
 import urllib.request
 import json
 
+_GEOCODE_CACHE: dict = {}
+
 @router.get("/reverse-geocode")
 async def reverse_geocode(lat: float = Query(...), lng: float = Query(...)):
     """
     Reverse-geocodes lat/lng into human-readable exact village/suburb, district, state, and pincode.
     Uses OpenStreetMap Nominatim with proper User-Agent header, with BigDataCloud and coordinate fallback.
     """
+    cache_key = (round(lat, 4), round(lng, 4))
+    if cache_key in _GEOCODE_CACHE:
+        cached = dict(_GEOCODE_CACHE[cache_key])
+        cached["lat"] = lat
+        cached["lng"] = lng
+        return cached
+
     # 1. Try Nominatim with compliant User-Agent
     try:
         url = f"https://nominatim.openstreetmap.org/reverse?format=json&lat={lat}&lon={lng}&zoom=18&addressdetails=1"
@@ -96,7 +105,7 @@ async def reverse_geocode(lat: float = Query(...), lng: float = Query(...)):
             "User-Agent": "GioTag-Poultry-Evidence/1.0 (contact@giotag.gov)",
             "Accept-Language": "en"
         })
-        with urllib.request.urlopen(req, timeout=4) as response:
+        with urllib.request.urlopen(req, timeout=5) as response:
             if response.status == 200:
                 data = json.loads(response.read().decode("utf-8"))
                 addr = data.get("address", {})
@@ -145,7 +154,7 @@ async def reverse_geocode(lat: float = Query(...), lng: float = Query(...)):
                         parts.append(country)
                     
                     full_address = ", ".join([p for p in parts if p]) or data.get("display_name", "")
-                    return {
+                    result = {
                         "address": full_address,
                         "village": village or town_city or "Local Area",
                         "district": district or town_city or "District",
@@ -155,6 +164,10 @@ async def reverse_geocode(lat: float = Query(...), lng: float = Query(...)):
                         "lat": lat,
                         "lng": lng
                     }
+                    if len(_GEOCODE_CACHE) > 500:
+                        _GEOCODE_CACHE.clear()
+                    _GEOCODE_CACHE[cache_key] = dict(result)
+                    return result
     except Exception:
         pass
 

@@ -2,9 +2,10 @@
  * Utility for stamping Egg Count images with a crisp WHITE SPACE footer
  * directly underneath the uploaded/analyzed photo, showing:
  * - Accurate Location (Place name, full address, and GPS coordinates)
- * - Exact Date & Time of upload/capture
+ * - Exact Date & Time of upload/capture (Indian Standard Time / IST)
  * - Egg & Tray detection counts
  */
+import { getApiBaseUrl } from './apiUrl';
 
 export interface EggGeoLocationInfo {
   lat: number | null;
@@ -50,8 +51,9 @@ export async function reverseGeocodePlace(lat: number, lng: number): Promise<{
   country: string;
 }> {
   try {
-    const res = await fetch(`/api/gis/reverse-geocode?lat=${lat}&lng=${lng}`, {
-      signal: AbortSignal.timeout(4500),
+    const apiBase = getApiBaseUrl();
+    const res = await fetch(`${apiBase}/api/gis/reverse-geocode?lat=${lat}&lng=${lng}`, {
+      signal: AbortSignal.timeout(5500),
     });
     if (res.ok) {
       const data = await res.json();
@@ -190,8 +192,24 @@ function wrapTextLines(
   return lines;
 }
 
-function formatDateTimeParts(date: Date) {
-  const safeDate = isNaN(date.getTime()) ? new Date() : date;
+export function parseUtcTimestamp(raw?: string | Date | null): Date {
+  if (!raw) return new Date();
+  if (raw instanceof Date) return isNaN(raw.getTime()) ? new Date() : raw;
+  let str = String(raw).trim();
+  if (!str) return new Date();
+  // Normalize SQLite "YYYY-MM-DD HH:MM:SS" or timezone-naive ISO to explicit UTC ("Z")
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(str)) {
+    str = str.replace(' ', 'T');
+    if (!/(Z|[+-]\d{2}:?\d{2})$/i.test(str)) {
+      str += 'Z';
+    }
+  }
+  const d = new Date(str);
+  return isNaN(d.getTime()) ? new Date() : d;
+}
+
+export function formatISTDateParts(raw?: string | Date | null) {
+  const safeDate = parseUtcTimestamp(raw);
   const dateStr = safeDate.toLocaleDateString('en-IN', {
     day: '2-digit',
     month: 'short',
@@ -206,7 +224,12 @@ function formatDateTimeParts(date: Date) {
       hour12: true,
       timeZone: 'Asia/Kolkata',
     }) + ' IST';
-  return { dateStr, timeStr };
+  const dateKey = safeDate.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  return { dateStr, timeStr, dateKey, dateObj: safeDate };
+}
+
+function formatDateTimeParts(date: Date) {
+  return formatISTDateParts(date);
 }
 
 function drawWhiteSpaceFooter(

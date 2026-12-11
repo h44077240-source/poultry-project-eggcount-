@@ -1,5 +1,13 @@
 """AI verification API endpoints."""
-from datetime import datetime
+from datetime import datetime, timezone
+
+
+def _to_utc_iso(dt: datetime) -> str:
+    """Serialize datetimes as timezone-aware UTC ISO-8601 so clients format IST accurately."""
+    if dt is None:
+        return datetime.now(timezone.utc).isoformat()
+    aware = dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+    return aware.isoformat()
 from typing import Optional
 import os
 # pyrefly: ignore [missing-import]
@@ -271,7 +279,7 @@ async def count_trays(
             )
             if sess:
                 result["session_id"] = sess.id
-                result["created_at"] = sess.created_at.isoformat()
+                result["created_at"] = _to_utc_iso(sess.created_at)
 
         return result
     except Exception as e:
@@ -492,7 +500,7 @@ async def analyze_egg_image(
             )
             if sess:
                 analysis["session_id"] = sess.id
-                analysis["created_at"] = sess.created_at.isoformat()
+                analysis["created_at"] = _to_utc_iso(sess.created_at)
 
         return analysis
     except RuntimeError as exc:
@@ -542,7 +550,7 @@ async def analyze_egg_image(
         )
         if sess:
             analysis["session_id"] = sess.id
-            analysis["created_at"] = sess.created_at.isoformat()
+            analysis["created_at"] = _to_utc_iso(sess.created_at)
 
     return EggAnalysisResponse(**analysis)
 
@@ -603,7 +611,7 @@ async def analyze_dual_egg_images(
         )
         if sess:
             analysis["session_id"] = sess.id
-            analysis["created_at"] = sess.created_at.isoformat()
+            analysis["created_at"] = _to_utc_iso(sess.created_at)
         return EggAnalysisResponse(**analysis)
     except Exception as exc:
         logger.warning("Dedicated egg tray YOLO dual analysis notice: %s. Trying detector fallback...", exc)
@@ -628,7 +636,7 @@ async def analyze_dual_egg_images(
             )
             if sess:
                 analysis["session_id"] = sess.id
-                analysis["created_at"] = sess.created_at.isoformat()
+                analysis["created_at"] = _to_utc_iso(sess.created_at)
             return EggAnalysisResponse(**analysis)
 
         except Exception as fallback_exc:

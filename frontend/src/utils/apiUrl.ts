@@ -34,6 +34,13 @@ export function sanitizeBackendUrl(url: string | null | undefined): string {
 
 export function getSelectedBackendChoice(): BackendChoice {
   if (typeof window === 'undefined') return 'localhost'
+  // When running directly on a Railway hosted origin, always default to same-origin Railway backend
+  if (window.location.hostname.includes('railway.app')) {
+    const saved = localStorage.getItem('giotag_backend_choice') as BackendChoice | null
+    if (saved === 'custom') return 'custom'
+    return 'railway'
+  }
+
   const savedChoice = localStorage.getItem('giotag_backend_choice') as BackendChoice | null
   if (savedChoice && (savedChoice === 'railway' || savedChoice === 'localhost' || savedChoice === 'custom')) {
     return savedChoice
@@ -47,10 +54,6 @@ export function getSelectedBackendChoice(): BackendChoice {
     return 'custom'
   }
 
-  // Default based on current hostname
-  if (window.location.hostname.includes('.up.railway.app')) {
-    return 'railway'
-  }
   return 'localhost'
 }
 
@@ -88,7 +91,7 @@ export function getApiBaseUrl(): string {
   const choice = getSelectedBackendChoice()
 
   if (choice === 'railway') {
-    if (typeof window !== 'undefined' && window.location.hostname.includes('.up.railway.app')) {
+    if (typeof window !== 'undefined' && window.location.hostname.includes('railway.app')) {
       return window.location.origin
     }
     return RAILWAY_BACKEND_URL

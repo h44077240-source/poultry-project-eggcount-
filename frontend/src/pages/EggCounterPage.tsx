@@ -3,11 +3,14 @@ import { useTranslation } from 'react-i18next'
 import exifr from 'exifr'
 import toast from 'react-hot-toast'
 import { aiApi } from '../services/api'
+import { getApiBaseUrl } from '../utils/apiUrl'
 import {
   EggGeoLocationInfo,
   reverseGeocodePlace,
   stampWhiteGeoFooter,
   combineAndStampDualImages,
+  parseUtcTimestamp,
+  formatISTDateParts,
 } from '../utils/eggGeoStamp'
 import {
   UploadCloud,
@@ -84,6 +87,15 @@ const qualityColor = (q: string) => {
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+const resolveMediaUrl = (url?: string | null): string => {
+  if (!url) return ''
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:') || url.startsWith('blob:')) {
+    return url
+  }
+  const base = getApiBaseUrl()
+  return base ? `${base}${url.startsWith('/') ? '' : '/'}${url}` : url
+}
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
@@ -206,17 +218,12 @@ export default function EggCounterPage() {
       recentSessions: any[];
     }>()
 
-    const todayDateObj = new Date()
-    const todayFormatted = todayDateObj.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-    const todayKey = todayDateObj.toISOString().slice(0, 10)
+    const { dateStr: todayFormatted, dateKey: todayKey } = formatISTDateParts(new Date())
 
     eggSessions.forEach((s) => {
-      const d = new Date(s.created_at)
-      const dateKey = isNaN(d.getTime()) ? 'Unknown' : d.toISOString().slice(0, 10)
-      const formattedDate = isNaN(d.getTime())
-        ? 'Unknown Date'
-        : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-      const isToday = formattedDate === todayFormatted || dateKey === todayKey
+      const hasValid = Boolean(s.created_at)
+      const { dateStr: formattedDate, dateKey } = formatISTDateParts(s.created_at)
+      const isToday = hasValid && (formattedDate === todayFormatted || dateKey === todayKey)
 
       const eggs = Number(s.egg_count) || 0
       const trays = Number(s.tray_count) || 0
@@ -270,6 +277,12 @@ export default function EggCounterPage() {
   const targetRef = useRef(target)
   const thresholdRef = useRef(threshold)
   const isCameraOpenRef = useRef(false)
+  const lastGeocodedCoordsRef = useRef<{ lat: number; lng: number } | null>(null)
+  const geoSourceRef = useRef(geoLocation.source)
+
+  useEffect(() => {
+    geoSourceRef.current = geoLocation.source
+  }, [geoLocation.source])
 
   useEffect(() => {
     targetRef.current = target
@@ -303,6 +316,7 @@ export default function EggCounterPage() {
         const lat = Number(pos.coords.latitude.toFixed(6))
         const lng = Number(pos.coords.longitude.toFixed(6))
         const acc = Math.round(pos.coords.accuracy || 10)
+        lastGeocodedCoordsRef.current = { lat, lng }
         const details = await reverseGeocodePlace(lat, lng)
         setGeoLocation((prev) => ({
           ...prev,
@@ -335,7 +349,7 @@ export default function EggCounterPage() {
         )
         setLocatingGps(false)
       },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 180000 }
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 }
     )
   }, [manualPlaceOverride])
 
@@ -344,16 +358,45 @@ export default function EggCounterPage() {
     if (typeof navigator === 'undefined' || !navigator.geolocation) return
     const watchId = navigator.geolocation.watchPosition(
       async (pos) => {
+        if (geoSourceRef.current === 'exif') return
         const lat = Number(pos.coords.latitude.toFixed(6))
         const lng = Number(pos.coords.longitude.toFixed(6))
         const acc = Math.round(pos.coords.accuracy || 10)
-        setGeoLocation((prev) => {
-          if (prev.source === 'exif') return prev
-          return { ...prev, lat, lng, acc }
-        })
+        const prevCoords = lastGeocodedCoordsRef.current
+        const movedFar =
+          !prevCoords ||
+          Math.abs(lat - prevCoords.lat) > 0.0008 ||
+          Math.abs(lng - prevCoords.lng) > 0.0008
+        if (movedFar) {
+          lastGeocodedCoordsRef.current = { lat, lng }
+          const details = await reverseGeocodePlace(lat, lng)
+          setGeoLocation((prev) => {
+            if (prev.source === 'exif') return prev
+            return {
+              ...prev,
+              lat,
+              lng,
+              acc,
+              placeTitle: details.placeTitle,
+              address: details.address,
+              village: details.village,
+              district: details.district,
+              state: details.state,
+              postcode: details.postcode,
+              country: details.country,
+              timestamp: new Date(),
+              source: 'gps',
+            }
+          })
+        } else {
+          setGeoLocation((prev) => {
+            if (prev.source === 'exif') return prev
+            return { ...prev, lat, lng, acc }
+          })
+        }
       },
       () => {},
-      { enableHighAccuracy: true, maximumAge: 60000 }
+      { enableHighAccuracy: true, maximumAge: 10000 }
     )
     return () => {
       navigator.geolocation.clearWatch(watchId)
@@ -401,8 +444,10 @@ export default function EggCounterPage() {
   }
 
   const persistStampedImageToSession = useCallback(async (sessionId: string, blob: Blob, loc: EggGeoLocationInfo) => {
-    if (!sessionId || uploadedSessionImgRef.current === sessionId) return
-    uploadedSessionImgRef.current = sessionId
+    if (!sessionId || loc.source === 'pending' || loc.placeTitle === 'Detecting GPS location...') return
+    const stampSignature = `${sessionId}|${loc.placeTitle}|${loc.address}|${loc.lat}|${loc.lng}`
+    if (uploadedSessionImgRef.current === stampSignature) return
+    uploadedSessionImgRef.current = stampSignature
     try {
       const fd = new FormData()
       fd.append('file', blob, `egg_${sessionId}.jpg`)
@@ -435,9 +480,9 @@ export default function EggCounterPage() {
       setStampingImage(true)
       try {
         const captureTime = (openaiResult as any)?.created_at
-          ? new Date((openaiResult as any).created_at)
+          ? parseUtcTimestamp((openaiResult as any).created_at)
           : (yoloResult as any)?.created_at
-          ? new Date((yoloResult as any).created_at)
+          ? parseUtcTimestamp((yoloResult as any).created_at)
           : effectiveLocation.timestamp || new Date()
         const stampLoc: EggGeoLocationInfo = {
           ...effectiveLocation,
@@ -2934,9 +2979,8 @@ export default function EggCounterPage() {
               </thead>
               <tbody>
                 {eggSessions.map((session, idx) => {
-                  const sDate = new Date(session.created_at);
-                  const formattedDate = isNaN(sDate.getTime()) ? 'Unknown' : sDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-                  const formattedTime = isNaN(sDate.getTime()) ? '' : sDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                  const { dateStr: formattedDate, timeStr: formattedTime } = formatISTDateParts(session.created_at);
+                  const savedImgSrc = resolveMediaUrl(session.saved_image_url);
                   const hasMissing = (session.missing_egg_count || 0) > 0;
                   return (
                     <tr
@@ -2956,10 +3000,10 @@ export default function EggCounterPage() {
                         </div>
                       </td>
                       <td style={{ padding: '10px 14px' }}>
-                        {session.saved_image_url ? (
+                        {savedImgSrc ? (
                           <button
                             type="button"
-                            onClick={() => setPreviewModalUrl(session.saved_image_url)}
+                            onClick={() => setPreviewModalUrl(savedImgSrc)}
                             style={{
                               padding: 0,
                               border: '1px solid var(--border-subtle)',
@@ -2974,7 +3018,7 @@ export default function EggCounterPage() {
                             title="View Saved Geo-Stamped Image"
                           >
                             <img
-                              src={session.saved_image_url}
+                              src={savedImgSrc}
                               alt="Saved Egg Scan"
                               style={{ width: 58, height: 46, objectFit: 'cover', display: 'block' }}
                             />
@@ -3019,11 +3063,11 @@ export default function EggCounterPage() {
                         )}
                       </td>
                       <td style={{ padding: '12px 14px', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                        {session.saved_image_url && (
+                        {savedImgSrc && (
                           <>
                             <button
                               type="button"
-                              onClick={() => setPreviewModalUrl(session.saved_image_url)}
+                              onClick={() => setPreviewModalUrl(savedImgSrc)}
                               title="View Saved Image"
                               style={{
                                 background: 'transparent',
@@ -3037,7 +3081,7 @@ export default function EggCounterPage() {
                               <Eye size={16} />
                             </button>
                             <a
-                              href={session.saved_image_url}
+                              href={savedImgSrc}
                               download={`egg_count_${session.id}.jpg`}
                               title="Download Saved Geo-Stamped Image"
                               style={{

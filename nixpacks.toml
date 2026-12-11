@@ -9,7 +9,7 @@ cmds = [
   "/opt/venv/bin/python -m pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu",
   "/opt/venv/bin/python -m pip install --no-cache-dir \"numpy>=1.24.0,<2.0.0\" -r requirements.txt",
   "/opt/venv/bin/python -m pip uninstall -y opencv-python || true",
-  "/opt/venv/bin/python -m pip install --no-cache-dir --force-reinstall opencv-python-headless"
+  "/opt/venv/bin/python -m pip install --no-cache-dir --force-reinstall \"numpy>=1.24.0,<2.0.0\" opencv-python-headless"
 ]
 
 [phases.build]

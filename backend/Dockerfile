@@ -18,11 +18,11 @@ RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu && \
     pip install --no-cache-dir "numpy>=1.24.0,<2.0.0" -r requirements.txt && \
     pip uninstall -y opencv-python || true && \
-    pip install --no-cache-dir --force-reinstall opencv-python-headless
+    pip install --no-cache-dir --force-reinstall "numpy>=1.24.0,<2.0.0" opencv-python-headless
 
 COPY . .
 
-RUN mkdir -p /opt/venv uploads/evidence uploads/demo && \
+RUN mkdir -p /opt/venv uploads/evidence uploads/demo uploads/egg_counts cache_tracks && \
     ln -sfn /usr/local/bin /opt/venv/bin
 
 ENV PYTHONUNBUFFERED=1 \

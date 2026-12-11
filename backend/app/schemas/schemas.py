@@ -1,9 +1,9 @@
 """
 Pydantic schemas for all API request/response models.
 """
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
-from pydantic import BaseModel, EmailStr, field_validator, model_validator, ConfigDict
+from pydantic import BaseModel, EmailStr, field_validator, field_serializer, model_validator, ConfigDict
 from app.database.models import (
     RoleEnum, DeviceStatusEnum, EvidenceStatusEnum,
     AIStatusEnum, BlockchainStatusEnum, SyncStatusEnum, AuditActionEnum
@@ -429,6 +429,11 @@ class HenCountSessionResponse(BaseModel):
     visible_count: int = 0
     notes: Optional[str] = None
 
+    @field_serializer("created_at")
+    def serialize_created_at(self, dt: datetime) -> str:
+        aware = dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+        return aware.isoformat()
+
     class Config:
         from_attributes = True
 
@@ -467,6 +472,11 @@ class EggCountSessionResponse(BaseModel):
     longitude: Optional[float] = None
     saved_image_url: Optional[str] = None
     notes: Optional[str] = None
+
+    @field_serializer("created_at")
+    def serialize_created_at(self, dt: datetime) -> str:
+        aware = dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+        return aware.isoformat()
 
     class Config:
         from_attributes = True
